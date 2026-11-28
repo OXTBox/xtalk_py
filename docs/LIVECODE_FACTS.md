@@ -497,7 +497,7 @@ handlers set destroyStack and close the mainStack themselves).
 - An option menu button (style menu, menuMode option): a new one's label is empty; `set the text` makes the label
   line 1 and the menuHistory 1; `set the menuHistory to 2` makes the label line 2.
 
-## Graphic effects (x1-09, 27 Nov): NOT MEASURED YET
+## Graphic effects (x1-09; the arrays measured 28 Nov, the pixels NOT YET)
 
 The one probe (`create invisible stack`, a graphic with an outerGlow, `export snapshot from graphic ... with effects
 to tVar as PNG`) never answered, and the standalone server (port 8767) stayed silent afterwards (lead told).
@@ -507,3 +507,26 @@ roundRadius recipe (export snapshot to a file), the pixel profile of an outerGlo
 the direction of a dropShadow's angle. Harvested from his stacks (read, not measured): effects are arrays with keys
 color, blendMode, opacity (0-255), filter (box3pass / gaussian), size, spread (0-255), range; shadows add distance,
 angle, knockout; innerGlow adds source (edge); colorOverlay has color, blendMode, opacity.
+
+**Measured 28 Nov** (standalone, `lcmcp --standalone --server run`, invisible test stack deleted after; no snapshot;
+tests/test_effects.py checks every line below):
+- Setting ONE key on an object with no such effect fills in the whole array. Defaults: size 5, color `0,0,0`,
+  filter box3pass, opacity 191, spread 0, blendMode normal, range 255, angle 60, distance 5, knockout true,
+  source edge. Keys per effect: outerGlow size color filter opacity spread blendmode range; innerGlow the same +
+  source; innerShadow size color filter opacity spread blendmode angle distance; dropShadow the same + knockout;
+  colorOverlay color opacity blendmode (the same keys his harvests carry: all 198 harvested effects are complete).
+- A key the effect does not have (`outerGlow["angle"]`) stops with "can't set property". So do a non-number size,
+  an unknown blendMode / filter / source, a bad colour, knockout "maybe". (After the bad colour the colour read
+  `230,2,0`: not copied, it is an error anyway.)
+- Numbers round half up (2.4 -> 2, 2.5 -> 3, 3.5 -> 4); below 0 -> 0; size, opacity, spread, range at most 255
+  (999 -> 255); distance has no top (5000 stays). angle: rounded, below 0 -> 0 (-30, -400 -> 0), then mod 360
+  (400 -> 40, 360 / 720 / 359.6 -> 0).
+- Colour reads back as r,g,b (`red` -> `255,0,0`, `#00FF80` -> `0,255,128`); blendMode / filter read lower case
+  (Multiply -> multiply, GAUSSIAN -> gaussian); keys in any case (`outerGlow["SIZE"]`).
+- `set the outerGlow of X to tA` (tA: size 9, bogus 50): unknown keys dropped, the rest filled with the defaults.
+  `set ... to empty` removes it (keys empty). `the outerGlow of X` alone reads empty (an array).
+- xTalk trap: `the keys of the outerGlow of graphic "G"` does not compile in LiveCode ("error in source
+  expression"); write `the keys of (the outerGlow of graphic "G")`. (Our runtime takes both.)
+- Still NOT measured (needs a window and a snapshot, which hung the server on 27 Nov): what size, spread, range,
+  knockout and source DRAW, in pixels, and which way a shadow's angle points. The Python window keeps the
+  documented meaning for those (docs/SHADERS.md).

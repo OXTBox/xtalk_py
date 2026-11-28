@@ -29,8 +29,10 @@ elsewhere. Playing NeonArcade (puck and paddles change size with the perspective
 The five effects are real properties: `the outerGlow["size"] of X` reads the harvested glow's value (it read empty
 before), `set the outerGlow["Spread"] of X to 24` changes that one key (any case; before it made a separate custom
 property beside the glow, so his scripts' hover glows did nothing), `set the outerGlow of X to tArray`,
-`set the outerGlow of X to empty` removes it. A key set on an object without the effect starts the effect with the
-other keys missing: drawn with `effects.DEFAULTS` (LiveCode's defaults NOT measured yet: see LIVECODE_FACTS).
+`set the outerGlow of X to empty` removes it. A key set on an object without the effect fills in the
+other keys with LiveCode's own defaults (measured 28 Nov: black, opacity 191, size 5...; values rounded and kept
+in range, bad keys/values stop with an error, as LiveCode does: LIVECODE_FACTS "Graphic effects", `host.FX_KEYS`).
+What the numbers draw in pixels is still LiveCode's documented meaning, not measured.
 
 ## A stack without effects costs nothing
 
