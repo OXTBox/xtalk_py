@@ -10,6 +10,8 @@ EXAMPLE: a path to a .livecodescript, or a name (core_basic_window) found under 
 --mouse: X,Y:F the mouse moves to X,Y at frame F; X,Y:F:left (or F-T:left, :right) holds that button
          from frame F (to frame T).
 --all:   every example under examples_xt, one line each (frames, errors) and a picture at the last frame.
+--play:  the example SHOWN at 200,32 with real keys and mouse, until Esc or the close box (tools/play_example_xt.sh;
+         the Examples browser's "Run in Python" button starts that from Windows).
 
 Engine 2 (xt3d) on Python raylib 6.2 (the bridge is raylib 6.2 too). This is the second engine the tube asks for
 ("both engines"): the same xTalk file that runs in LiveCode with the xt3d extension runs here unchanged.
@@ -38,7 +40,7 @@ def keynum(k):
 def find(name):
     if os.path.isfile(name):
         return os.path.abspath(name)
-    hits = glob.glob(os.path.join(EXAMPLES, '**', name + '.livecodescript'), recursive=True)
+    hits = glob.glob(os.path.join(EXAMPLES, '*', name + '.livecodescript'))
     if not hits:
         raise SystemExit('no example called %s under %s' % (name, EXAMPLES))
     return hits[0]
@@ -68,7 +70,7 @@ def make_harvest(src, folder):
     return name
 
 
-def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
+def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=()):
     """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size)"""
     from xtalk.interp import Interp
     from xtalk import interp
@@ -89,7 +91,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
                               'xt3d_iskeyup', 'xt3d_getmousex', 'xt3d_getmousey', 'xt3d_getmouseposition',
                               'xt3d_ismousebuttondown', 'xt3d_ismousebuttonpressed', 'xt3d_ismousebuttonreleased',
                               'xt3d_windowshouldclose', 'xt3d_disablecursor', 'xt3d_enablecursor', 'xt3d_getframetime', 'xt3d_gettime',
-                              'xt3d_getfps') if k in E}
+                              'xt3d_getfps', 'xt3d_getmousewheelmove') if k in E}
     state = {'frame': 0, 'down': set(), 'was': set(), 'mouse': (0, 0), 'buttons': set(), 'was_b': set(),
              'size': None, 'saved': [], 'ms': []}
     hidden = rl.FLAG_WINDOW_HIDDEN
@@ -156,6 +158,8 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
     E['xt3d_getframetime'] = lambda *a: '0.016667'   # a steady 60 frames a second, as a shown window runs:
     E['xt3d_gettime'] = lambda *a: '%.6f' % ((state['frame'] + 1) / 60.0)   # a hidden frame takes ~1 ms
     E['xt3d_getfps'] = lambda *a: '60'
+    turns = dict((f, n) for n, f in wheel)     # frame -> wheel steps that frame
+    E['xt3d_getmousewheelmove'] = lambda *a: '%g' % turns.get(state['frame'], 0)
     E['xt3d_disablecursor'] = E['xt3d_enablecursor'] = lambda *a: ''   # no pointer grab in a hidden check: a
     # grabbed pointer in a hidden window gives raylib's own camera (UpdateCamera) a wild mouse movement
     try:
@@ -203,6 +207,61 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
     return res
 
 
+def play(src):
+    """the example in a shown raylib window at 200,32, real keys and mouse, until it ends (Esc / close box).
+    Its writes (the painting's PNG...) go to run_files/examples_xt/<name>/files, never beside the example."""
+    from xtalk.interp import Interp
+    from xtalk import interp
+    from xtalk.stack import StackRuntime
+    from xtalk import xt3d
+    rl = xt3d.rl
+    name = os.path.splitext(os.path.basename(src))[0]
+    folder = os.path.join(OUT, name + '_play')
+    make_harvest(src, folder)
+    Interp.CATCH_LOG = []
+    rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
+    rt.log_clicks = []
+    rt.start_programs = False
+    rt.on_dialog = lambda *a, **k: ''
+    E = interp.EXTERNALS
+    real_init = E['xt3d_initwindow']
+
+    test = int(os.environ.get('XTALK_PLAY_TEST', '0') or 0)   # N: a hidden check of this mode, ends at frame N
+
+    def init_window(*a):                       # shown, placed where the owner's windows open
+        r = (E['xt3d_inithidden'] if test else real_init)(*a)
+        if rl.IsWindowReady():
+            rl.SetWindowPosition(200, 32)
+        return r
+    E['xt3d_initwindow'] = init_window
+    started, frames, t0 = False, 0, time.perf_counter()
+    try:
+        rt.open()
+        while True:
+            t = time.perf_counter()
+            if xt3d.ready():
+                started = True
+            elif started or frames > 120:      # the example closed its window (or never opened one)
+                break
+            rt.tick(16)
+            frames += 1
+            if test and frames == test:            # as if the close box was clicked
+                rt.send_text(rt.harvest.main, 'xtExStop')
+            if rt.errors:
+                break
+            time.sleep(max(0.0, 0.016 - (time.perf_counter() - t)))
+    finally:
+        E['xt3d_initwindow'] = real_init
+        if rl.IsWindowReady():
+            rl.CloseWindow()
+    dt = time.perf_counter() - t0
+    print('%s: %d frames in %.0f s (%.0f a second), %d script errors' % (name, frames, dt, frames / dt if dt else 0,
+                                                                          len(rt.errors)))
+    for e in rt.errors[:10]:
+        print('  script error:', *e)
+    return 1 if rt.errors else 0
+
+
 def parse_keys(text):
     out = []
     for part in (text or '').split(','):
@@ -233,13 +292,15 @@ def main(argv):
     ap.add_argument('--out')
     ap.add_argument('--keys', default='')
     ap.add_argument('--mouse', action='append')
+    ap.add_argument('--wheel', default='', help="STEPS:FRAME,... e.g. '-3:10,2:20' (the mouse wheel that frame)")
     ap.add_argument('--all', action='store_true')
+    ap.add_argument('--play', action='store_true', help='a shown window with real keys and mouse (tools/play_example_xt.sh)')
     a = ap.parse_args(argv)
     if not os.environ.get('XTALK_KEEP_WAYLAND'):
         os.environ['WAYLAND_DISPLAY'] = 'no-wayland'   # X11 under WSLg: a hidden window stays hidden
     if a.all:
         bad = 0
-        files = sorted(glob.glob(os.path.join(EXAMPLES, '**', '*.livecodescript'), recursive=True))
+        files = sorted(glob.glob(os.path.join(EXAMPLES, '*', '*.livecodescript')))
         for src in files:
             r = run(src, a.frames, {a.frames - 1}, quiet=True)
             bad += bool(r['errors'])
@@ -250,8 +311,11 @@ def main(argv):
         return 1 if bad else 0
     if not a.example:
         ap.error('an example name, or --all')
+    if a.play:
+        return play(find(a.example))
     snaps = {int(s) for s in a.snap.split(',') if s.strip()} or {a.frames - 1}
-    r = run(find(a.example), a.frames, snaps, a.out, parse_keys(a.keys), parse_mouse(a.mouse))
+    wheel = [(float(x.split(':')[0]), int(x.split(':')[1])) for x in a.wheel.split(',') if ':' in x]
+    r = run(find(a.example), a.frames, snaps, a.out, parse_keys(a.keys), parse_mouse(a.mouse), wheel=wheel)
     return 1 if r['errors'] else 0
 
 

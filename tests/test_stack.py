@@ -828,6 +828,24 @@ check('accept connections: no sockets, the result says so; the screenLoc',
       rt.run('accept connections on port 8799 with message "x"\nreturn (the result is not empty) & "," & the screenLoc'),
       'true,768,432')
 
+# a harvest with no typeDefaults (a script-only stack made into one): LiveCode's own defaults (measured 28 Nov:
+# a new button's showName true; a new option menu's label = its first line, menuHistory 1)
+import json as _json, tempfile as _tempfile
+_bare = _tempfile.mkdtemp()
+_json.dump({'type': 'stack', 'name': 'Bare', 'id': 1001, 'role': 'main', 'rect': [0, 0, 400, 300],
+            'cards': [{'type': 'card', 'name': '', 'id': 1002, 'number': 1, 'controls': []}]},
+           open(os.path.join(_bare, 'stack_main.json'), 'w'))
+_json.dump({'format': 'livecode-harvest', 'formatVersion': 2, 'mainStack': 'Bare', 'typeDefaults': {},
+            'stacks': [{'name': 'Bare', 'role': 'main', 'file': 'stack_main.json'}]},
+           open(os.path.join(_bare, 'manifest.json'), 'w'))
+rt = StackRuntime(_bare, files_dir=os.path.join(ROOT, 'run_files', 'test'))
+rt.open()
+rt.run('create button "X"\nset the style of button "X" to "checkbox"\ncreate button "M"\nset the style of button "M" to "menu"\n'
+       'set the menuMode of button "M" to "option"\nset the text of button "M" to "a" & cr & "b"')
+check('no typeDefaults in the harvest: a new button shows its name, as in LiveCode',
+      rt.eval('the showName of button "X" & "," & the showName of button "M" & "," & the label of button "M" & "," & '
+              'the menuHistory of button "M"'), 'true,true,a,1')
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 

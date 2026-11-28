@@ -169,6 +169,9 @@ standalone per library group.
   `exists(stack "zzT")` true. So nine-ball's Preferences scripts (`card 1 of stack "nine ball"`; the stack is named
   nineball, titled "Nine Ball") stop with an error in LiveCode too.
 - A new field: `dontWrap` false (it wraps). `the navigationArrows` = true.
+- A new button (any style, checkbox and option menu too): `showName` true, label empty (an option menu's label = its
+  first line once its text is set, menuHistory 1). Measured 28 Nov. Every harvest's typeDefaults (all 14 the same)
+  are LiveCode's own: `xtalk/stack/type_defaults.json`, used when a harvest has none.
 - **clipboardData:** `set the clipboardData["text"] to "hi there"` reads back; `the clipboard` = `text`; keys
   text, unicode, styles, rtf, html. `set the clipboardData to empty`: `the clipboard` = `empty`.
 - NOT measured and NOT yet checked in the Dictionary (OXT-Beyond was closed 26 Nov): with navigationArrows true

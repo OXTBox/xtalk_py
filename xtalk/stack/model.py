@@ -8,6 +8,11 @@ from .styled import from_html
 from ..values import XtArray
 
 CONTROL_TYPES = ('button', 'field', 'graphic', 'image', 'group', 'scrollbar', 'player', 'widget')
+# LiveCode 9.6.3's own defaults per object type (a new button's showName is true...), as every harvest records
+# them (all 14 harvests the same, 28 Nov). Used when a harvest has none: a script-only stack made into a harvest
+# (tools/run_example_xt.py, xtalk/session.py), else its buttons created by script drew without their names.
+LIVECODE_TYPE_DEFAULTS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'type_defaults.json'),
+                                        encoding='utf-8'))
 
 
 def num_text(v):
@@ -282,7 +287,7 @@ class Harvest:
     def __init__(self, folder):
         self.folder = folder
         self.manifest = json.load(open(os.path.join(folder, 'manifest.json'), encoding='utf-8'))
-        defaults = self.manifest.get('typeDefaults', {})
+        defaults = self.manifest.get('typeDefaults') or LIVECODE_TYPE_DEFAULTS
         self.stacks = []
         for s in self.manifest.get('stacks', []):
             node = json.load(open(os.path.join(folder, s['file']), encoding='utf-8'))

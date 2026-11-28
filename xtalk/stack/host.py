@@ -437,7 +437,9 @@ class StackHost(Host):
         name = name or 'Untitled 1'
         node = {'type': 'stack', 'name': name, 'id': 1001, 'role': 'main', 'rect': [32, 32, 288, 288],
                 'cards': [{'type': 'card', 'name': '', 'id': 1002, 'number': 1, 'controls': []}]}
-        st = Stack(node, rt.harvest.folder, rt.harvest.manifest.get('typeDefaults', {}) if isinstance(rt.harvest.manifest, dict) else {})
+        from .model import LIVECODE_TYPE_DEFAULTS
+        st = Stack(node, rt.harvest.folder, (rt.harvest.manifest.get('typeDefaults') if isinstance(rt.harvest.manifest, dict)
+                                             else None) or LIVECODE_TYPE_DEFAULTS)
         st.mainstack = st
         st.filename = ''
         st.props['visible'] = 'false' if invisible else 'true'
