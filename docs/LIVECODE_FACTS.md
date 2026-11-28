@@ -538,3 +538,21 @@ tests/test_effects.py checks every line below):
 - `local sb` (any case: sB, SB), `local btn`, `local fld` do not compile: error 219 then 172 at the name.
   `sb` = scrollbar, `btn` = button, `fld` = field. `local sQ`, `tB`, `kb`, `gb` compile.
 - The Python parser accepts them (ISSUES 0029). Other object words not yet measured.
+
+## `^` after `of` (measured 28 Nov, 9.6.3 standalone; found by the raylib example core_3d_camera_fps)
+
+The operand after `of` (chunks, counts, `the abs of`, properties) is one factor: `^` stays outside it.
+
+| expression | LiveCode | the Python parser before |
+|---|---|---|
+| `item 1 of "3,4" ^ 2` | 9 | error (item 1 of "3,4"^2) |
+| `char 1 of "25" ^ 2` | 4 | 6 (char 1 of 625) |
+| `the number of items of "a,b" ^ 2` | 4 | error |
+| `the length of "abc" ^ 2` | 9 | |
+| `word 2 of "1 5" ^ 2` | 25 | error |
+| `the abs of -3 ^ 2` | 9 | |
+| `item 1 of -3 ^ 2` | 9 | |
+| `2 ^ 3 ^ 2` | 512 (right to left, as before) | 512 |
+
+Fixed in `xtalk/parser.py` (`p_of`); the cases are in tests/expr_cases.txt and golden.json (answers put in by
+hand from these lcmcp runs: tools/golden.py could not start its second LiveCode copy, slot 1, that day).

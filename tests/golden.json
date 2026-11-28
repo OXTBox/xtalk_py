@@ -182,7 +182,14 @@
   "2.5 bitOr 0": "3",
   "bitNot 5.6": "4294967289",
   "\"\" bitOr 3": "3",
-  "5 bitAnd 3 and true": "false"
+  "5 bitAnd 3 and true": "false",
+  "item 1 of \"3,4\" ^ 2": "9",
+  "char 1 of \"25\" ^ 2": "4",
+  "the number of items of \"a,b\" ^ 2": "4",
+  "the length of \"abc\" ^ 2": "9",
+  "word 2 of \"1 5\" ^ 2": "25",
+  "the abs of -3 ^ 2": "9",
+  "item 1 of -3 ^ 2": "9"
  },
  "script": {
   "put \"a,b,c\" into t\nput \"X\" into item 2 of t\nput t into tOut": "a,X,c",

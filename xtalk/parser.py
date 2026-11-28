@@ -765,6 +765,20 @@ class Parser:
             return ('un', 'bitnot', self.p_un())
         return self.p_pow()
 
+    def p_of(self):
+        """The operand after "of" (chunks, functions, properties, counts): like p_un, but "^" stays outside.
+        LiveCode 9.6.3 (measured 28 Nov): item 1 of "3,4" ^ 2 = 9, char 1 of "25" ^ 2 = 4,
+        the number of items of "a,b" ^ 2 = 4, the abs of -3 ^ 2 = 9."""
+        if self.accept_word('not'):
+            return ('un', 'not', self.p_of())
+        if self.accept_word('bitnot'):
+            return ('un', 'bitnot', self.p_of())
+        sign = None
+        if self.is_op('-') or self.is_op('+'):
+            sign = self.next()[1]
+        l = self.primary()
+        return ('un', sign, l) if sign else l
+
     def p_pow(self):
         sign = None
         if self.is_op('-') or self.is_op('+'):
@@ -816,7 +830,7 @@ class Parser:
         if w in PROP_ADJ and self.peek()[0] == 'id' and self.is_word('of', 1):
             name = w + ' ' + self.next()[1].lower()
             self.i += 1
-            return ('propof', name, self.p_un(), None)
+            return ('propof', name, self.p_of(), None)
         if w in ('url', 'file', 'binfile') and (self.peek()[0] == 'str' or (w == 'url' and self.is_op('('))
                                                  or (self.peek()[0] == 'id' and not self.is_word('into') and not self.is_word('is') and not self.is_word('and'))):
             return ('url', w, self.primary())
@@ -832,11 +846,11 @@ class Parser:
         if w in ('keys', 'length', 'abs', 'sqrt', 'trunc', 'round', 'toupper', 'tolower', 'average', 'sum') \
                 and self.is_word('of'):
             self.i += 1
-            return ('call', w, [self.p_un()])
+            return ('call', w, [self.p_of()])
         if self.is_word('of') and w not in CHUNKS and w not in ORDINALS and w not in CONSTANTS \
                 and not self.no_prop and (self.obj_starts(1) or w in KNOWN_PROPS):
             self.i += 1                                    # a property named without "the": width of this stack
-            return ('propof', w, self.p_un(), None)
+            return ('propof', w, self.p_of(), None)
         if w in ORDINALS and self.peek()[0] == 'id' and self.peek()[1].lower() in CHUNKS:
             return self.chunk_rest(CHUNKS[self.next()[1].lower()], ('num', str(ORDINALS[w])) if ORDINALS[w] else ('ord', w), None)
         if w in CHUNKS and self.starts_expr() and not self.is_op('('):
@@ -883,7 +897,7 @@ class Parser:
                     or (self.peek()[0] == 'id' and self.peek(1)[0] == 'op' and self.peek(1)[1] == '(')   # item 2 mouseloc()
                     or (self.obj_starts() and self.peek(1)[0] in ('str', 'num', 'id'))):
                 self.err('expected "of"')
-        inner = self.p_un() if not self.is_word('the') else self.p_un()
+        inner = self.p_of()
         return ('chunk', kind, a, b, inner)
 
     def obj_follows(self, w):
@@ -971,22 +985,22 @@ class Parser:
             self.i += 2
             ck = self.peek()[1].lower()
             if not (ck in CHUNKS or ck in ('elements', 'keys', 'bytes', 'byte') or ck in OBJPLURAL):
-                return ('propof', 'number', self.p_un(), None)
+                return ('propof', 'number', self.p_of(), None)
             self.i += 1
             if ck in CHUNKS:
                 self.expect_word_in('in', 'of')
-                return ('count', CHUNKS[ck], self.p_un())
+                return ('count', CHUNKS[ck], self.p_of())
             if ck in ('elements', 'keys'):
                 self.expect_word_in('in', 'of')
-                return ('call', 'the number of elements', [self.p_un()])
+                return ('call', 'the number of elements', [self.p_of()])
             if ck in ('bytes', 'byte'):
                 self.expect_word_in('in', 'of')
-                return ('count', 'char', self.p_un())
+                return ('count', 'char', self.p_of())
             if ck in OBJPLURAL:
                 if not (self.is_word('in') or self.is_word('of')):
                     return ('countobj', ck, ('str', ''))     # the number of buttons: this card
                 self.expect_word_in('in', 'of')
-                return ('countobj', ck, self.p_un())
+                return ('countobj', ck, self.p_of())
             self.err('unknown "the number of"')
         if w in ORDINALS and self.peek(1)[0] == 'id' and self.peek(1)[1].lower() in OBJTYPES:
             self.i += 1
@@ -1007,10 +1021,10 @@ class Parser:
             words = [self.peek(n)[1].lower() for n in range(j)]
             self.i += j + 1
             self.accept_word('of')
-            return ('propof', ' '.join(words), self.p_un(), None)
+            return ('propof', ' '.join(words), self.p_of(), None)
         if self.peek()[0] == 'id' and self.obj_no_of(1):  # the width button "x": "of" left out (measured)
             w2 = self.next()[1].lower()
-            return ('propof', w2, self.p_un(), None)
+            return ('propof', w2, self.p_of(), None)
         self.i += 1
         key = None
         if self.is_op('['):
@@ -1018,7 +1032,7 @@ class Parser:
             key = self.expr()
             self.expect_op(']')
             if self.accept_word('of'):
-                return ('propof', w, self.p_un(), key)
+                return ('propof', w, self.p_of(), key)
             return ('propkey', w, key)              # the clipboardData["text"]
         return ('prop', w)
 
