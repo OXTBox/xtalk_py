@@ -154,6 +154,8 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     E['xt3d_getmousex'] = lambda *a: str(state['mouse'][0])
     E['xt3d_getmousey'] = lambda *a: str(state['mouse'][1])
     E['xt3d_getmouseposition'] = lambda *a: '%d,%d' % state['mouse']
+    E['xt3d_getmousedelta'] = lambda *a: '%d,%d' % (state['mouse'][0] - state.get('prev', state['mouse'])[0],
+                                                    state['mouse'][1] - state.get('prev', state['mouse'])[1])
     E['xt3d_ismousebuttondown'] = button_q('down')
     E['xt3d_ismousebuttonpressed'] = button_q('pressed')
     E['xt3d_ismousebuttonreleased'] = button_q('released')
@@ -182,6 +184,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
             state['was'], state['was_b'] = set(state['down']), set(state['buttons'])
             state['down'] = {k for k, a, b in keys if a <= f <= b}
             state['buttons'] = set()
+            state['prev'] = state['mouse']     # GetMouseDelta = this frame's move
             for x, y, at, upto, btn in mouse:
                 if at <= f:
                     state['mouse'] = (x, y)
