@@ -533,3 +533,8 @@ tests/test_effects.py checks every line below):
 - Still NOT measured (needs a window and a snapshot, which hung the server on 27 Nov): what size, spread, range,
   knockout and source DRAW, in pixels, and which way a shadow's angle points. The Python window keeps the
   documented meaning for those (docs/SHADERS.md).
+
+## Object words cannot name variables (measured 28 Nov, 9.6.3 server in WSL)
+- `local sb` (any case: sB, SB), `local btn`, `local fld` do not compile: error 219 then 172 at the name.
+  `sb` = scrollbar, `btn` = button, `fld` = field. `local sQ`, `tB`, `kb`, `gb` compile.
+- The Python parser accepts them (ISSUES 0029). Other object words not yet measured.
