@@ -87,7 +87,8 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
                               'xt3d_enddrawing', 'xt3d_iskeydown', 'xt3d_iskeypressed', 'xt3d_iskeyreleased',
                               'xt3d_iskeyup', 'xt3d_getmousex', 'xt3d_getmousey', 'xt3d_getmouseposition',
                               'xt3d_ismousebuttondown', 'xt3d_ismousebuttonpressed', 'xt3d_ismousebuttonreleased',
-                              'xt3d_windowshouldclose', 'xt3d_disablecursor', 'xt3d_enablecursor') if k in E}
+                              'xt3d_windowshouldclose', 'xt3d_disablecursor', 'xt3d_enablecursor', 'xt3d_getframetime', 'xt3d_gettime',
+                              'xt3d_getfps') if k in E}
     state = {'frame': 0, 'down': set(), 'was': set(), 'mouse': (0, 0), 'buttons': set(), 'was_b': set(),
              'size': None, 'saved': [], 'ms': []}
     hidden = rl.FLAG_WINDOW_HIDDEN
@@ -151,6 +152,9 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
     E['xt3d_ismousebuttonpressed'] = button_q('pressed')
     E['xt3d_ismousebuttonreleased'] = button_q('released')
     E['xt3d_windowshouldclose'] = lambda *a: 'true' if state.get('close') else 'false'
+    E['xt3d_getframetime'] = lambda *a: '0.016667'   # a steady 60 frames a second, as a shown window runs:
+    E['xt3d_gettime'] = lambda *a: '%.6f' % ((state['frame'] + 1) / 60.0)   # a hidden frame takes ~1 ms
+    E['xt3d_getfps'] = lambda *a: '60'
     E['xt3d_disablecursor'] = E['xt3d_enablecursor'] = lambda *a: ''   # no pointer grab in a hidden check: a
     # grabbed pointer in a hidden window gives raylib's own camera (UpdateCamera) a wild mouse movement
     try:
@@ -168,12 +172,13 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
                 if at == f and btn is not None:
                     state['buttons'].add(btn)
             t = time.perf_counter()
-            rt.tick(17)
+            rt.tick(16)
             state['ms'].append((time.perf_counter() - t) * 1000)
             if not xt3d.ready() and f > 0:
                 break
+        state['frame'] += 1
         state['close'] = True                  # the close box: the example's own stop runs (xtExFree...)
-        rt.tick(17)
+        rt.tick(16)
         if xt3d.ready():
             rt.send_text(rt.harvest.main, 'xtExStop')
         total = time.perf_counter() - t0
