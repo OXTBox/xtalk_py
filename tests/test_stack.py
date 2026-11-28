@@ -154,6 +154,9 @@ rt.run('put "y" into URL ("file:" & specialFolderPath("Documents") & "/in.txt")'
 home = rt.host.folders['home']
 check('a write outside the sandbox is redirected into it',
       (os.path.exists('/tmp/escape_test.txt'), os.path.exists(os.path.join(home, 'elsewhere', 'tmp', 'escape_test.txt'))), (False, True))
+rt.run('global gSeen\nput (there is a file "/tmp/escape_test.txt") & "," & URL "file:/tmp/escape_test.txt" into gSeen')
+check('a file written into the sandbox copy is there and reads back (x1-16 storage values)',
+      rt.G.get('gseen'), 'true,x')
 os.makedirs(os.path.join(home, 'Documents'), exist_ok=True)
 with open(os.path.join(home, 'Documents', 'hello.py'), 'w') as f:
     f.write('open("shell_ran.txt", "w").write("yes")\n')

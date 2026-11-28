@@ -587,7 +587,9 @@ class StackHost(Host):
             path = self.real_path(m.group(2))
             if not os.path.isabs(path):
                 path = os.path.join(self.default_folder, path)
-            return os.path.isfile(path) if m.group(1).lower() == 'file' else os.path.isdir(path)
+            test = os.path.isfile if m.group(1).lower() == 'file' else os.path.isdir
+            # a file this run wrote lives in the sandbox copy (as read_url sees it): there is a file then too
+            return test(path) or test(self.write_path(path))
         return self.resolve(desc, must=False) is not None
 
     def count(self, kind, parent):
