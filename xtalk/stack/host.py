@@ -665,7 +665,7 @@ class StackHost(Host):
             return 'standalone application'
         if p == 'loadedextensions':            # xt3d (the raylib bridge) when its Python twin is installed
             from ..interp import EXTERNALS
-            return 'org.xtalk.xtbridge' if 'xt3d_version' in EXTERNALS else ''
+            return 'org.xtalk.raylibxtalk' if 'xt3d_version' in EXTERNALS else ''   # was org.xtalk.xtbridge until 28 Nov
         if p in ('frontscripts', 'backscripts'):
             return '\n'.join(self.long_id(o) for o in (rt.fronts if p == 'frontscripts' else rt.backs))
         if p == 'stacksinuse':
