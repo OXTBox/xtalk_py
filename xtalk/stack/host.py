@@ -165,7 +165,7 @@ class StackHost(Host):
         try:                         # xt3d calls that open files take the script's paths (C:/xt3d/...) as LiveCode
             from .. import xt3d      # does: read where they are, written where this runtime writes (x1-04)
             xt3d.PATHS['read'] = self.real_path
-            xt3d.PATHS['write'] = lambda p: self.write_path(self.real_path(p))
+            xt3d.PATHS['write'] = self.xt3d_write_path
             xt3d.CLOSED[0] = False   # a new stack: no script has closed its xt3d window
         except ImportError:          # no raylib in this Python: no xt3d calls either
             pass
@@ -1551,6 +1551,14 @@ class StackHost(Host):
         if kind == 'files':
             return '\n'.join(n for n in names if os.path.isfile(os.path.join(d, n)))
         return '\n'.join(['..'] + [n for n in names if os.path.isdir(os.path.join(d, n))])
+
+    def xt3d_write_path(self, p):
+        """where an xt3d call (ExportImage, RenderTextureExport...) writes p: its folder made first when it is the
+        sandbox's own (raylib does not make folders: a relative name in a hidden check failed, x1-16)"""
+        out = self.write_path(self.real_path(p))
+        if not getattr(self.rt, 'real_app', False):
+            os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+        return out
 
     def write_path(self, p):
         """where a write to p goes: p itself in the owner's own window (rt.real_app), else the sandbox copy"""

@@ -7,7 +7,8 @@ hidden: the example's own raylib window never shows. Pictures of chosen frames a
 EXAMPLE: a path to a .livecodescript, or a name (core_basic_window) found under examples_xt/.
 --keys:  KEY:FROM-TO held down from frame FROM to frame TO (or KEY:F for one frame); KEY is a raylib key
          number or a name (space, right, left, up, down, enter, a..z, 0..9).
---mouse: X,Y:F the mouse moves to X,Y at frame F; add :left / :right to hold that button there for one frame.
+--mouse: X,Y:F the mouse moves to X,Y at frame F; X,Y:F:left (or F-T:left, :right) holds that button
+         from frame F (to frame T).
 --all:   every example under examples_xt, one line each (frames, errors) and a picture at the last frame.
 
 Engine 2 (xt3d) on Python raylib 6.2 (the bridge is raylib 6.2 too). This is the second engine the tube asks for
@@ -166,10 +167,10 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
             state['was'], state['was_b'] = set(state['down']), set(state['buttons'])
             state['down'] = {k for k, a, b in keys if a <= f <= b}
             state['buttons'] = set()
-            for x, y, at, btn in mouse:
+            for x, y, at, upto, btn in mouse:
                 if at <= f:
                     state['mouse'] = (x, y)
-                if at == f and btn is not None:
+                if at <= f <= upto and btn is not None:
                     state['buttons'].add(btn)
             t = time.perf_counter()
             rt.tick(16)
@@ -219,7 +220,8 @@ def parse_mouse(items):
         bits = m.split(':')
         x, y = (int(v) for v in bits[0].split(','))
         btn = {'left': 0, 'right': 1, 'middle': 2}.get(bits[2]) if len(bits) > 2 else None
-        out.append((x, y, int(bits[1]), btn))
+        a, _, b = bits[1].partition('-')
+        out.append((x, y, int(a), int(b or a), btn))
     return out
 
 
