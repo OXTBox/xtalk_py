@@ -165,6 +165,14 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     E['xt3d_getmousewheelmove'] = lambda *a: '%g' % turns.get(state['frame'], 0)
     E['xt3d_disablecursor'] = E['xt3d_enablecursor'] = lambda *a: ''   # no pointer grab in a hidden check: a
     # grabbed pointer in a hidden window gives raylib's own camera (UpdateCamera) a wild mouse movement
+    real_audio = E['xt3d_initaudiodevice']
+
+    def silent_audio(*a):                      # a hidden check makes no sound: the device opens (sounds load,
+        r = real_audio(*a)                     # play and time as usual) at master volume 0
+        rl.SetMasterVolume(0.0)
+        return r
+    E['xt3d_initaudiodevice'] = silent_audio
+    E['xt3d_setmastervolume'] = lambda *a: ''
     try:
         t0 = time.perf_counter()
         state['frame'] = -1                    # openStack draws a first frame before the loop: not frame 0
