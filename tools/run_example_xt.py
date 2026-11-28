@@ -84,6 +84,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     make_harvest(src, folder)
     Interp.CATCH_LOG = []
     rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
+    rt.harvest.main.filename = src             # its own place: xtExResource finds resources/ beside it (reads only)
     rt.log_clicks = []
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''          # the example's answer dialogs (no extension...) say nothing here
@@ -222,6 +223,7 @@ def play(src):
     make_harvest(src, folder)
     Interp.CATCH_LOG = []
     rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
+    rt.harvest.main.filename = src             # resources/ beside the example
     rt.log_clicks = []
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''
