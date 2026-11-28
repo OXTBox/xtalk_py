@@ -9,6 +9,7 @@ EXAMPLE: a path to a .livecodescript, or a name (core_basic_window) found under 
          number or a name (space, right, left, up, down, enter, a..z, 0..9).
 --mouse: X,Y:F the mouse moves to X,Y at frame F; X,Y:F:left (or F-T:left, :right) holds that button
          from frame F (to frame T).
+--type:  TEXT:FRAME typed at that frame, read one character a call by GetCharPressed (no commas in TEXT).
 --all:   every example under examples_xt, one line each (frames, errors) and a picture at the last frame.
 --browser: the Examples browser itself in the Python engine, a window at 200,32 (tools/open_stack.py; its hidden
          --snap mode is sandboxed and cannot read the plan beside the stack: it shows 0 of 0).
@@ -72,7 +73,7 @@ def make_harvest(src, folder):
     return name
 
 
-def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=()):
+def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=(), typed=()):
     """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size)"""
     from xtalk.interp import Interp
     from xtalk import interp
@@ -165,6 +166,14 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     E['xt3d_getfps'] = lambda *a: '60'
     turns = dict((f, n) for n, f in wheel)     # frame -> wheel steps that frame
     E['xt3d_getmousewheelmove'] = lambda *a: '%g' % turns.get(state['frame'], 0)
+    queue = []                                 # GetCharPressed: the characters typed this frame, one a call
+
+    def char_pressed(*a):
+        if typed and not state.get('queued') == state['frame']:
+            state['queued'] = state['frame']
+            queue[:] = [ord(c) for text, f in typed if f == state['frame'] for c in text]
+        return str(queue.pop(0)) if queue else '0'
+    E['xt3d_getcharpressed'] = char_pressed
     E['xt3d_disablecursor'] = E['xt3d_enablecursor'] = lambda *a: ''   # no pointer grab in a hidden check: a
     # grabbed pointer in a hidden window gives raylib's own camera (UpdateCamera) a wild mouse movement
     real_audio = E['xt3d_initaudiodevice']
@@ -328,6 +337,7 @@ def main(argv):
     ap.add_argument('--out')
     ap.add_argument('--keys', default='')
     ap.add_argument('--mouse', action='append')
+    ap.add_argument('--type', default='', help="TEXT:FRAME,... characters typed that frame (GetCharPressed)")
     ap.add_argument('--wheel', default='', help="STEPS:FRAME,... e.g. '-3:10,2:20' (the mouse wheel that frame)")
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--play', action='store_true', help='a shown window with real keys and mouse (tools/play_example_xt.sh)')
@@ -351,7 +361,9 @@ def main(argv):
         return play(find(a.example))
     snaps = {int(s) for s in a.snap.split(',') if s.strip()} or {a.frames - 1}
     wheel = [(float(x.split(':')[0]), int(x.split(':')[1])) for x in a.wheel.split(',') if ':' in x]
-    r = run(find(a.example), a.frames, snaps, a.out, parse_keys(a.keys), parse_mouse(a.mouse), wheel=wheel)
+    typed = [(x.rsplit(':', 1)[0], int(x.rsplit(':', 1)[1])) for x in a.type.split(',') if ':' in x]
+    r = run(find(a.example), a.frames, snaps, a.out, parse_keys(a.keys), parse_mouse(a.mouse), wheel=wheel,
+            typed=typed)
     return 1 if r['errors'] else 0
 
 
