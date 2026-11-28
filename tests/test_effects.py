@@ -57,7 +57,8 @@ check('no effect: its size reads empty', rt.eval('the outerGlow["size"] of graph
 rt.run('set the outerGlow["color"] of graphic "G" to "255,0,0"\nset the outerGlow["size"] of graphic "G" to 12\n'
        'set the outerGlow["opacity"] of graphic "G" to 255')
 check('set one key, read it back', rt.eval('the outerGlow["size"] of graphic "G"'), '12')
-check('the whole array', sorted(rt.eval('the keys of the outerGlow of graphic "G"').split('\n')), ['color', 'opacity', 'size'])
+check('the whole array: LiveCode filled in the rest', sorted(rt.eval('the keys of the outerGlow of graphic "G"').split('\n')),
+      ['blendmode', 'color', 'filter', 'opacity', 'range', 'size', 'spread'])
 frame()
 check('an effect: the object is looked after', len(v.fx.objs), 1)
 at, free = pixels()
@@ -126,6 +127,55 @@ at, free = pixels()
 check('button glow at 1.25: blue just under the button', at(int(190 * 1.25), int(71 * 1.25))[2] > 200
       and at(int(190 * 1.25), int(71 * 1.25))[0] < 200, True)
 free()
+
+# LiveCode 9.6.3's own answers (measured 28 Nov, LIVECODE_FACTS "Graphic effects"), on a graphic with no effects yet
+rt.run('create graphic "M"')
+def fx(expr):
+    return rt.eval(expr.replace('X', 'graphic "M"'))
+def fx_err(stmt):
+    try:
+        rt.run(stmt.replace('X', 'graphic "M"'))
+        return 'no error'
+    except Exception:
+        return 'error'
+rt.run('set the outerGlow["size"] of graphic "M" to 7')
+check('first key fills the defaults', [fx('the outerGlow["%s"] of X' % k) for k in
+      ('size', 'color', 'filter', 'opacity', 'spread', 'blendmode', 'range')],
+      ['7', '0,0,0', 'box3pass', '191', '0', 'normal', '255'])
+rt.run('set the dropShadow["color"] of graphic "M" to "red"')
+check('drop shadow defaults', [fx('the dropShadow["%s"] of X' % k) for k in
+      ('color', 'size', 'distance', 'angle', 'knockout', 'opacity')], ['255,0,0', '5', '5', '60', 'true', '191'])
+rt.run('set the innerGlow["opacity"] of graphic "M" to 100')
+check('inner glow source', fx('the innerGlow["source"] of X'), 'edge')
+rt.run('set the colorOverlay["color"] of graphic "M" to "blue"')
+check('color overlay keys', sorted(fx('the keys of the colorOverlay of X').split('\n')), ['blendmode', 'color', 'opacity'])
+check('color overlay opacity', fx('the colorOverlay["opacity"] of X'), '191')
+for key, val, want in [('size', '999', '255'), ('size', '2.4', '2'), ('size', '2.5', '3'), ('size', '-4', '0'),
+                       ('angle', '400', '40'), ('angle', '360', '0'), ('angle', '-30', '0'), ('angle', '359.6', '0'),
+                       ('opacity', '300', '255'), ('opacity', '100.5', '101'), ('spread', '-5', '0'),
+                       ('distance', '5000', '5000'), ('distance', '-3', '0'), ('distance', '2.5', '3'),
+                       ('color', '"#00FF80"', '0,255,128'), ('knockout', 'false', 'false'),
+                       ('filter', '"GAUSSIAN"', 'gaussian'), ('blendmode', '"Multiply"', 'multiply')]:
+    rt.run('set the dropShadow["%s"] of graphic "M" to %s' % (key, val))
+    check('dropShadow[%s] %s reads' % (key, val), fx('the dropShadow["%s"] of X' % key), want)
+rt.run('set the outerGlow["range"] of graphic "M" to 300')
+check('range 300 reads', fx('the outerGlow["range"] of X'), '255')
+rt.run('set the outerGlow["SIZE"] of graphic "M" to 11')
+check('key in any case', fx('the outerGlow["size"] of X'), '11')
+check('a good set: no error', fx_err('set the outerGlow["size"] of X to 6'), 'no error')
+check('glow has no angle: error', fx_err('set the outerGlow["angle"] of X to 45'), 'error')
+for stmt in ('set the outerGlow["size"] of X to "abc"', 'set the outerGlow["blendmode"] of X to "silly"',
+             'set the outerGlow["filter"] of X to "silly"', 'set the outerGlow["color"] of X to "notacolour"',
+             'set the innerGlow["source"] of X to "silly"', 'set the dropShadow["knockout"] of X to "maybe"'):
+    check(stmt + ': error', fx_err(stmt), 'error')
+check('after the errors knockout stays', fx('the dropShadow["knockout"] of X'), 'false')
+rt.run('put 9 into tA["size"]\nput 50 into tA["bogus"]\nset the outerGlow of graphic "M" to tA')
+check('whole array set: unknown key dropped, rest filled', sorted(fx('the keys of the outerGlow of X').split('\n')),
+      ['blendmode', 'color', 'filter', 'opacity', 'range', 'size', 'spread'])
+check('whole array set: size', fx('the outerGlow["size"] of X'), '9')
+rt.run('set the outerGlow of graphic "M" to empty')
+check('set to empty: size reads empty', fx('the outerGlow["size"] of X'), '')
+rt.run('delete graphic "M"')
 v.close()
 
 print('%d of %d effect checks pass' % (N[0] - len(BAD), N[0]))

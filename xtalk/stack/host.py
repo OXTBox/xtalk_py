@@ -22,6 +22,47 @@ EFFECTS = {'outerglow': 'outerGlow', 'innerglow': 'innerGlow', 'dropshadow': 'dr
            'innershadow': 'innerShadow', 'coloroverlay': 'colorOverlay'}       # an array each (docs/SHADERS.md)
 
 
+# measured in LiveCode 9.6.3, 28 Nov (docs/LIVECODE_FACTS.md, "Graphic effects"): each effect's keys, and what
+# LiveCode fills in when a script sets one key of an object with no such effect
+_FX_GLOW = ('size', 'color', 'filter', 'opacity', 'spread', 'blendmode', 'range')
+_FX_SHADOW = ('size', 'color', 'filter', 'opacity', 'spread', 'blendmode', 'angle', 'distance')
+FX_KEYS = {'outerglow': _FX_GLOW, 'innerglow': _FX_GLOW + ('source',), 'innershadow': _FX_SHADOW,
+           'dropshadow': _FX_SHADOW + ('knockout',), 'coloroverlay': ('color', 'opacity', 'blendmode')}
+FX_DEFAULTS = {'size': 5, 'color': '0,0,0', 'filter': 'box3pass', 'opacity': 191, 'spread': 0,
+               'blendmode': 'normal', 'range': 255, 'angle': 60, 'distance': 5, 'knockout': 'true', 'source': 'edge'}
+_FX_CHOICES = {'filter': ('gaussian', 'box1pass', 'box2pass', 'box3pass'), 'source': ('edge', 'center'),
+               'knockout': ('true', 'false'),
+               'blendmode': ('normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'colordodge',
+                             'colorburn', 'hardlight', 'softlight', 'difference', 'exclusion', 'hue',
+                             'saturation', 'color', 'luminosity')}
+
+
+def fx_value(p, key, value):
+    """one effect key's value as LiveCode stores it: numbers rounded half up, below 0 -> 0, size/opacity/spread/
+    range at most 255, angle 360 -> 0; colour as r,g,b; words lower case. A bad value: an error, as in LiveCode"""
+    if key in ('size', 'opacity', 'spread', 'range', 'distance', 'angle'):
+        try:
+            n = float(to_num(value))
+        except (XtError, ValueError, TypeError):
+            raise XtError("set: can't set property %s[%s]" % (EFFECTS[p], key))
+        n = max(0, int(math.floor(n + 0.5)))
+        if key == 'angle':
+            n %= 360
+        elif key != 'distance':
+            n = min(255, n)
+        return n
+    if key == 'color':
+        from .styled import parse_colour
+        c = parse_colour(to_text(value))
+        if c is None:
+            raise XtError("set: can't set property %s[color]" % EFFECTS[p])
+        return '%d,%d,%d' % c
+    t = to_text(value).strip().lower()
+    if t not in _FX_CHOICES.get(key, ()):
+        raise XtError("set: can't set property %s[%s]" % (EFFECTS[p], key))
+    return t
+
+
 def effect_of(o, p):
     """o's effect p (canonical, lower case) as its array (a dict), or None"""
     for k in o.props.keys_for(p):
@@ -1257,11 +1298,18 @@ class StackHost(Host):
         set the outerGlow of X to empty (gone). The window redraws it (rt.fx_version)"""
         name = next(iter(o.props.keys_for(p)), EFFECTS[p])
         d = dict(effect_of(o, p) or {})
+        keys = FX_KEYS[p]
         if key is not None:
-            k = next((x for x in d if x.lower() == str(key).lower()), str(key).lower())
-            d[k] = value if isinstance(value, (int, float)) else to_text(value)
-        elif isinstance(value, dict):
-            d = {str(k).lower(): v for k, v in value.items()}
+            k = str(key).lower()
+            if k not in keys:                  # outerGlow["angle"]: LiveCode stops with an error
+                raise XtError("set: can't set property %s[%s]" % (EFFECTS[p], key))
+            if not d:                          # the first key set: LiveCode fills in the rest
+                d = {x: FX_DEFAULTS[x] for x in keys}
+            k = next((x for x in d if x.lower() == k), k)
+            d[k] = fx_value(p, k.lower(), value)
+        elif isinstance(value, dict) and value:
+            given = {str(k).lower(): v for k, v in value.items()}
+            d = {x: fx_value(p, x, given[x]) if x in given else FX_DEFAULTS[x] for x in keys}   # others dropped
         else:
             d = {}                             # set ... to empty: no effect
         if d:

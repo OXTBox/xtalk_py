@@ -11,14 +11,13 @@ A stack with no effects costs one number compare a frame (rt.fx_version, View.dr
 """
 import math, os
 import pyray as rl
-from .host import EFFECTS, effect_of
+from .host import EFFECTS, FX_DEFAULTS, effect_of
 
 SHADER_DIR = os.environ.get('XTALK_SHADERS') or os.path.expanduser('~/projects/LIB_SHADERS/shaders')
 UNDER = ('dropshadow', 'outerglow')
 OVER = ('coloroverlay', 'innershadow', 'innerglow')
-# what an effect draws when a key is not set (LiveCode's documented defaults; not measured yet, see LIVECODE_FACTS)
-DEFAULTS = {'color': '255,255,255', 'opacity': 255, 'size': 5, 'spread': 0, 'distance': 5, 'angle': 60,
-            'source': 'edge'}
+# what an effect draws when a key is not set: LiveCode's own (measured 28 Nov, LIVECODE_FACTS "Graphic effects")
+DEFAULTS = FX_DEFAULTS
 
 
 def num(d, k, default=None):
@@ -31,7 +30,7 @@ def num(d, k, default=None):
 
 def rgba(d, view):
     from .view import colour
-    c = colour(next((v for x, v in d.items() if x.lower() == 'color'), None) or DEFAULTS['color'], rl.WHITE)
+    c = colour(next((v for x, v in d.items() if x.lower() == 'color'), None) or DEFAULTS['color'], rl.BLACK)
     op = max(0.0, min(255.0, num(d, 'opacity'))) / 255.0
     return (c.r / 255.0, c.g / 255.0, c.b / 255.0, op)
 
