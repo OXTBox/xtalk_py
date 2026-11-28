@@ -1,0 +1,252 @@
+"""Run one of our xTalk raylib examples (xt3D_Raylib_Livecode_Bridge/examples_xt, x1-16) in the Python runtime,
+hidden: the example's own raylib window never shows. Pictures of chosen frames are saved, script errors listed.
+
+    .venv/bin/python -I tools/run_example_xt.py EXAMPLE [--frames N] [--snap 30,90] [--out DIR]
+                                                [--keys 'right:10-40,space:50'] [--mouse 'x,y:F' ...]
+
+EXAMPLE: a path to a .livecodescript, or a name (core_basic_window) found under examples_xt/.
+--keys:  KEY:FROM-TO held down from frame FROM to frame TO (or KEY:F for one frame); KEY is a raylib key
+         number or a name (space, right, left, up, down, enter, a..z, 0..9).
+--mouse: X,Y:F the mouse moves to X,Y at frame F; add :left / :right to hold that button there for one frame.
+--all:   every example under examples_xt, one line each (frames, errors) and a picture at the last frame.
+
+Engine 2 (xt3d) on Python raylib 6.2 (the bridge is raylib 6.2 too). This is the second engine the tube asks for
+("both engines"): the same xTalk file that runs in LiveCode with the xt3d extension runs here unchanged.
+Everything the script writes stays in run_files/examples_xt/<name>/.
+"""
+import argparse, glob, json, os, shutil, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+BRIDGE = os.path.expanduser('~/projects/xt3D_Raylib_Livecode_Bridge')
+EXAMPLES = os.path.join(BRIDGE, 'examples_xt')
+OUT = os.path.join(ROOT, 'run_files', 'examples_xt')
+KEYNAMES = {'space': 32, 'enter': 257, 'escape': 256, 'right': 262, 'left': 263, 'down': 264, 'up': 265,
+            'tab': 258, 'backspace': 259, 'shift': 340, 'control': 341}
+
+
+def keynum(k):
+    k = k.strip().lower()
+    if k in KEYNAMES:
+        return KEYNAMES[k]
+    if len(k) == 1:
+        return ord(k.upper())
+    return int(k)
+
+
+def find(name):
+    if os.path.isfile(name):
+        return os.path.abspath(name)
+    hits = glob.glob(os.path.join(EXAMPLES, '**', name + '.livecodescript'), recursive=True)
+    if not hits:
+        raise SystemExit('no example called %s under %s' % (name, EXAMPLES))
+    return hits[0]
+
+
+def make_harvest(src, folder):
+    """the example (a script-only stack) as a one-card harvest the runtime opens"""
+    name = os.path.splitext(os.path.basename(src))[0]
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    os.makedirs(os.path.join(folder, 'scripts'))
+    os.makedirs(os.path.join(folder, 'files'))
+    text = open(src, encoding='utf-8').read()
+    lines = text.split('\n')
+    if lines and lines[0].lower().startswith('script '):   # the script-only stack's first line is not script
+        lines = lines[1:]
+    open(os.path.join(folder, 'scripts', 'stack.livecodescript'), 'w', encoding='utf-8').write('\n'.join(lines))
+    stack = {'type': 'stack', 'name': name, 'id': 1001, 'role': 'main', 'rect': [200, 32, 700, 92],
+             'size': [500, 60], 'effective': {'textFont': 'Segoe UI', 'textSize': 12},
+             'script': {'file': 'scripts/stack.livecodescript'},
+             'cards': [{'type': 'card', 'name': '', 'id': 1002, 'number': 1, 'controls': []}]}
+    json.dump(stack, open(os.path.join(folder, 'stack_main.json'), 'w'), indent=1)
+    json.dump({'format': 'livecode-harvest', 'formatVersion': 2, 'mainStack': name,
+               'note': 'made by tools/run_example_xt.py from %s' % src,
+               'stacks': [{'name': name, 'role': 'main', 'file': 'stack_main.json', 'cards': 1, 'controls': 0}],
+               'typeDefaults': {}, 'errors': []}, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1)
+    return name
+
+
+def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False):
+    """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size)"""
+    from xtalk.interp import Interp
+    from xtalk import interp
+    from xtalk.stack import StackRuntime
+    from xtalk import xt3d
+    rl = xt3d.rl
+    name = os.path.splitext(os.path.basename(src))[0]
+    folder = out or os.path.join(OUT, name)
+    make_harvest(src, folder)
+    Interp.CATCH_LOG = []
+    rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
+    rt.log_clicks = []
+    rt.start_programs = False
+    rt.on_dialog = lambda *a, **k: ''          # the example's answer dialogs (no extension...) say nothing here
+    E = interp.EXTERNALS
+    real = {k: E[k] for k in ('xt3d_initwindow', 'xt3d_clearwindowstate', 'xt3d_setwindowstate',
+                              'xt3d_enddrawing', 'xt3d_iskeydown', 'xt3d_iskeypressed', 'xt3d_iskeyreleased',
+                              'xt3d_iskeyup', 'xt3d_getmousex', 'xt3d_getmousey', 'xt3d_getmouseposition',
+                              'xt3d_ismousebuttondown', 'xt3d_ismousebuttonpressed', 'xt3d_ismousebuttonreleased',
+                              'xt3d_windowshouldclose', 'xt3d_disablecursor', 'xt3d_enablecursor') if k in E}
+    state = {'frame': 0, 'down': set(), 'was': set(), 'mouse': (0, 0), 'buttons': set(), 'was_b': set(),
+             'size': None, 'saved': [], 'ms': []}
+    hidden = rl.FLAG_WINDOW_HIDDEN
+
+    def init_window(*a):                       # always hidden, whatever the example asks
+        r = E['xt3d_inithidden'](*a)
+        state['size'] = (rl.GetScreenWidth(), rl.GetScreenHeight())
+        return r
+
+    def strip_hidden(fn):
+        def f(*a):
+            try:
+                flags = int(float(a[0])) & ~hidden
+            except (ValueError, IndexError):
+                return ''
+            return fn(str(flags)) if flags else ''
+        return f
+
+    def end_drawing(*a):
+        if state['frame'] in snaps and xt3d.ready():
+            rl.rlDrawRenderBatchActive()       # raylib holds shapes and text in a batch until the frame ends
+            img = rl.LoadImageFromScreen()
+            path = os.path.join(folder, '%s_f%03d.png' % (name, state['frame']))
+            rl.ExportImage(img, path.encode())
+            rl.UnloadImage(img)
+            state['saved'].append(path)
+        return real['xt3d_enddrawing'](*a)
+
+    def key_q(kind):
+        def f(*a):
+            try:
+                k = int(float(a[0]))
+            except (ValueError, IndexError):
+                return 'false'
+            d, w = k in state['down'], k in state['was']
+            return 'true' if {'down': d, 'up': not d, 'pressed': d and not w, 'released': w and not d}[kind] \
+                else 'false'
+        return f
+
+    def button_q(kind):
+        def f(*a):
+            try:
+                b = int(float(a[0])) if a and a[0] != '' else 0
+            except ValueError:
+                b = 0
+            d, w = b in state['buttons'], b in state['was_b']
+            return 'true' if {'down': d, 'pressed': d and not w, 'released': w and not d}[kind] else 'false'
+        return f
+
+    E['xt3d_initwindow'] = init_window
+    for k in ('xt3d_clearwindowstate', 'xt3d_setwindowstate'):
+        if k in real:
+            E[k] = strip_hidden(real[k])
+    E['xt3d_enddrawing'] = end_drawing
+    E['xt3d_iskeydown'], E['xt3d_iskeyup'] = key_q('down'), key_q('up')
+    E['xt3d_iskeypressed'], E['xt3d_iskeyreleased'] = key_q('pressed'), key_q('released')
+    E['xt3d_getmousex'] = lambda *a: str(state['mouse'][0])
+    E['xt3d_getmousey'] = lambda *a: str(state['mouse'][1])
+    E['xt3d_getmouseposition'] = lambda *a: '%d,%d' % state['mouse']
+    E['xt3d_ismousebuttondown'] = button_q('down')
+    E['xt3d_ismousebuttonpressed'] = button_q('pressed')
+    E['xt3d_ismousebuttonreleased'] = button_q('released')
+    E['xt3d_windowshouldclose'] = lambda *a: 'true' if state.get('close') else 'false'
+    E['xt3d_disablecursor'] = E['xt3d_enablecursor'] = lambda *a: ''   # no pointer grab in a hidden check: a
+    # grabbed pointer in a hidden window gives raylib's own camera (UpdateCamera) a wild mouse movement
+    try:
+        t0 = time.perf_counter()
+        state['frame'] = -1                    # openStack draws a first frame before the loop: not frame 0
+        rt.open()
+        for f in range(frames):
+            state['frame'] = f
+            state['was'], state['was_b'] = set(state['down']), set(state['buttons'])
+            state['down'] = {k for k, a, b in keys if a <= f <= b}
+            state['buttons'] = set()
+            for x, y, at, btn in mouse:
+                if at <= f:
+                    state['mouse'] = (x, y)
+                if at == f and btn is not None:
+                    state['buttons'].add(btn)
+            t = time.perf_counter()
+            rt.tick(17)
+            state['ms'].append((time.perf_counter() - t) * 1000)
+            if not xt3d.ready() and f > 0:
+                break
+        state['close'] = True                  # the close box: the example's own stop runs (xtExFree...)
+        rt.tick(17)
+        if xt3d.ready():
+            rt.send_text(rt.harvest.main, 'xtExStop')
+        total = time.perf_counter() - t0
+    finally:
+        E.update(real)
+        if rl.IsWindowReady():
+            rl.CloseWindow()
+    ms = sorted(state['ms'])
+    res = {'name': name, 'frames': state['frame'] + 1, 'errors': list(rt.errors),
+           'caught': list(Interp.CATCH_LOG), 'saved': state['saved'], 'size': state['size'],
+           'ms_median': ms[len(ms) // 2] if ms else 0, 'seconds': total}
+    if not quiet:
+        print('%s: %d frames, window %s, %.1f ms a frame (median), %d script errors' % (
+            name, res['frames'], 'x'.join(map(str, res['size'] or ('none',))), res['ms_median'], len(res['errors'])))
+        for e in res['errors'][:10]:
+            print('  script error:', *e)
+        for c in res['caught'][:5]:
+            print('  caught by a try:', str(c)[:300])
+        for p in res['saved']:
+            print('  saved', p)
+    return res
+
+
+def parse_keys(text):
+    out = []
+    for part in (text or '').split(','):
+        if ':' not in part:
+            continue
+        k, span = part.split(':', 1)
+        a, _, b = span.partition('-')
+        out.append((keynum(k), int(a), int(b or a)))
+    return out
+
+
+def parse_mouse(items):
+    out = []
+    for m in items or ():
+        bits = m.split(':')
+        x, y = (int(v) for v in bits[0].split(','))
+        btn = {'left': 0, 'right': 1, 'middle': 2}.get(bits[2]) if len(bits) > 2 else None
+        out.append((x, y, int(bits[1]), btn))
+    return out
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('example', nargs='?')
+    ap.add_argument('--frames', type=int, default=60)
+    ap.add_argument('--snap', default='')
+    ap.add_argument('--out')
+    ap.add_argument('--keys', default='')
+    ap.add_argument('--mouse', action='append')
+    ap.add_argument('--all', action='store_true')
+    a = ap.parse_args(argv)
+    if not os.environ.get('XTALK_KEEP_WAYLAND'):
+        os.environ['WAYLAND_DISPLAY'] = 'no-wayland'   # X11 under WSLg: a hidden window stays hidden
+    if a.all:
+        bad = 0
+        files = sorted(glob.glob(os.path.join(EXAMPLES, '**', '*.livecodescript'), recursive=True))
+        for src in files:
+            r = run(src, a.frames, {a.frames - 1}, quiet=True)
+            bad += bool(r['errors'])
+            print('%-40s %3d frames  %6.1f ms  %s  %s' % (r['name'], r['frames'], r['ms_median'],
+                  'x'.join(map(str, r['size'] or ('-',))), '%d ERRORS: %s' % (len(r['errors']), r['errors'][0][2][:120])
+                  if r['errors'] else 'ok'))
+        print('%d of %d examples ran with no script error' % (len(files) - bad, len(files)))
+        return 1 if bad else 0
+    if not a.example:
+        ap.error('an example name, or --all')
+    snaps = {int(s) for s in a.snap.split(',') if s.strip()} or {a.frames - 1}
+    r = run(find(a.example), a.frames, snaps, a.out, parse_keys(a.keys), parse_mouse(a.mouse))
+    return 1 if r['errors'] else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
