@@ -75,6 +75,7 @@ repeating requirements into `LIB_<Name>` projects.
 ## xTalk pitfalls already learned (from the owner's projects)
 
 - Case-insensitive: a variable named `tExt` or `tHere` is the keyword `text` / `there`.
+- A parameter named `pI` is the constant `pi`: LiveCode refuses it, Python silently uses pi (ISSUES 0031).
 - A one-line `if c then x` directly before an `else` line takes that else.
 - `does not begin with` is not xTalk: `not (x begins with y)`.
 - An array element is either a value or an array; putting into `a[i]["k"]` replaces `a[i]`.
