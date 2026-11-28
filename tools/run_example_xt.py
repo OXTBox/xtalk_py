@@ -10,6 +10,8 @@ EXAMPLE: a path to a .livecodescript, or a name (core_basic_window) found under 
 --mouse: X,Y:F the mouse moves to X,Y at frame F; X,Y:F:left (or F-T:left, :right) holds that button
          from frame F (to frame T).
 --all:   every example under examples_xt, one line each (frames, errors) and a picture at the last frame.
+--browser: the Examples browser itself in the Python engine, a window at 200,32 (tools/open_stack.py; its hidden
+         --snap mode is sandboxed and cannot read the plan beside the stack: it shows 0 of 0).
 --play:  the example SHOWN at 200,32 with real keys and mouse, until Esc or the close box (tools/play_example_xt.sh;
          the Examples browser's "Run in Python" button starts that from Windows).
 
@@ -64,7 +66,7 @@ def make_harvest(src, folder):
              'cards': [{'type': 'card', 'name': '', 'id': 1002, 'number': 1, 'controls': []}]}
     json.dump(stack, open(os.path.join(folder, 'stack_main.json'), 'w'), indent=1)
     json.dump({'format': 'livecode-harvest', 'formatVersion': 2, 'mainStack': name,
-               'note': 'made by tools/run_example_xt.py from %s' % src,
+               'note': 'made by tools/run_example_xt.py from %s' % src, 'sourceFile': src,
                'stacks': [{'name': name, 'role': 'main', 'file': 'stack_main.json', 'cards': 1, 'controls': 0}],
                'typeDefaults': {}, 'errors': []}, open(os.path.join(folder, 'manifest.json'), 'w'), indent=1)
     return name
@@ -284,7 +286,19 @@ def parse_mouse(items):
     return out
 
 
+def browser(rest):
+    """the Examples browser (examples_xt/ExamplesBrowser.livecodescript) in the Python engine, through
+    tools/open_stack.py: a window at 200,32, or hidden with --snap OUT.png [--click ...]"""
+    import subprocess
+    src = os.path.join(EXAMPLES, 'ExamplesBrowser.livecodescript')
+    folder = os.path.join(OUT, 'ExamplesBrowser')
+    make_harvest(src, folder)
+    return subprocess.call([sys.executable, '-I', os.path.join(ROOT, 'tools', 'open_stack.py'), folder] + rest)
+
+
 def main(argv):
+    if argv and argv[0] == '--browser':
+        return browser(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('example', nargs='?')
     ap.add_argument('--frames', type=int, default=60)
