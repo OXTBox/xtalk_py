@@ -41,3 +41,18 @@ In the Python engine all 13 ran hidden with mouse clicks and drags; not yet in L
 ## Added after your answers (28 Nov late)
 - New Tube bubble x1-19: scrape the LiveCode Dictionary stacks for every reserved word, so the Python parser
   refuses exactly what LiveCode refuses (closes ISSUES 0029). First: ask you where the dictionary stacks are.
+
+## x1-19 done (28 Nov, later): branch `reserved-words` in xtalk_py (built on `const-names`)
+- The Dictionary is `Documentation/html_viewer/resources/data/api/api.sqlite` (your pointer). Each entry is a LiveCode
+  array with every byte shifted by its first byte: `tools/lc_dictionary_decode.py` reads all 3943 (9.6.3) and 3349
+  (OXT-Beyond). Decoded copies stay local in `data/lc_dictionary/decoded/` (not in git).
+- Plus the engine's token table from GitHub (livecode/livecode tag 9.6.3, `engine/src/lextable.cpp`): 294 words the
+  Dictionary does not list. 3719 words in all, each compiled at 13 places on the 9.6.3 server and on OXT-Beyond
+  (`tools/lc_reserved_words.py`, about 2 s): 1269 refused as a local/global/parameter, 49 as a repeat variable,
+  466 as a put/add target. The engines agree except 3 OXT-only refusals (Seth notes 8).
+- The parser now refuses exactly where 9.6.3 does (generated `xtalk/reserved_names.py`; test_measured sweeps the
+  whole table). Found on the way: `put 1 before of item 2 of L` compiles in LiveCode (stray `of` skipped; fixed).
+- Checks: full test list passes, export_check PASS, corpus 1129/1132 (same), 132/132 examples, games survey 59/61
+  (same two). New refusals across all 1369 .livecodescript files: LCHarvest2 `tExt` and Spark's Bat Duel `sBs`, both
+  files already fail in LiveCode for other reasons.
+- Merge: const-names first (or both together), then reserved-words.
