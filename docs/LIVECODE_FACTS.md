@@ -620,3 +620,11 @@ The IDE Dictionary reads `Documentation/html_viewer/resources/data/api/api.sqlit
 0.2.7: 3349). Each entry is a LiveCode array with every byte shifted by the entry's first byte; the format is in
 `tools/lc_dictionary_decode.py`. The engine's part comes from `docs/dictionary/*.lcdoc` (2078 files, plain text) in
 livecode/livecode; the rest from the IDE, libraries and extensions. Decoded copies stay local (git-ignored).
+
+## scaleFactor, fullScreen, fullScreenMode (measured 29 Nov 2026, 9.6.3 server and OXT-Beyond 0.2.7, no window)
+- `set the scaleFactor of stack S to 1.5`: the rect, the width and the card's width stay as they were (900 wide stays
+  900); the scaleFactor reads back 1.5. A scaled window keeps the game's own units.
+- `set the fullScreenMode of stack S to "letterbox"` then `set the fullScreen of S to true`: both read back as set; with
+  no screen the rect does not change. The Dictionary's modes: empty (resize, the old way), exactFit, letterbox (scaled,
+  3:2 kept, bars), noBorder, noScale, showAll.
+- With no window the screenRects is empty. What a shown window does with these is not measured yet (LIB_SCREENS step 1).
