@@ -17,6 +17,14 @@ from xtalk.pyrt import Runtime                                # noqa: E402
 from xtalk.transpile import translate_script                  # noqa: E402
 
 CASES = [
+    ('put 1 before of item 2 of L: LiveCode skips the stray of (measured 28 Nov, x1-19)', '''
+function t
+   local L
+   put "a,b" into L
+   put 1 before of item 2 of L
+   put 2 into of item 1 of L
+   return L
+end t''', '2,1b'),
     ('newline is a plain variable, crlf / linefeed / eof are constants (ISSUES 0031, measured 28 Nov)', '''
 function t
    local tA
@@ -359,12 +367,42 @@ REFUSED = [('on t pI\nend t', 170), ('function f a,pi\nreturn 1\nend f', 170), (
            ('on t\nrepeat for each item Pi in 1\nend repeat\nend t', 330), ('on t\nadd 1 to left\nend t', 44),
            ('on t\ndelete local pi\nend t', 78), ('on t\nmultiply eof by 2\nend t', 44),
            ('on t sQ, tB\nput 1 into tA[pi]\nput 1 into newline\nput the left of me into tX\ndelete char 1 of tX\nend t', None)]
+# x1-19 (ISSUES 0029): object words, keywords and functions are refused too; repeat variables only take the
+# constants' list, so `repeat with name` compiles (all measured 28 Nov in LiveCode 9.6.3 and OXT-Beyond).
+REFUSED += [('local sB', 219), ('local btn', 219), ('on t fld\nend t', 170), ('on t\nlocal tO\nend t', 219),
+            ('local sIn', 219), ('local tExt', 219), ('global pLayer', 148), ('constant kTo = 1, sb = 2', 219),
+            ('on t\nput 1 into sin\nend t', 300), ('on t\nmultiply to by 2\nend t', 117),
+            ('on t\nput 1 into sB[1]\nend t', 117), ('on t\nput 1 into item 1 of sB\nend t', 114),
+            ('on t\nput 1 into me[1]\nend t', 173), ('on t\nput 1 into char 1 of to\nend t', 114),
+            ('on t\nrepeat with name = 1 to 2\nend repeat\nput 1 into width\nput 1 into me\nend t', None)]
 for src, code in REFUSED:
     n += 1
     errs = parse_script(src).get('#errors', [])
     ok = (not errs) if code is None else (len(errs) == 1 and ('LiveCode error %d)' % code) in errs[0])
     if not ok:
         bad.append(('parse', 'refused name: ' + src.replace('\n', ' / '), code, errs))
+# The whole measured table (data/lc_dictionary/reserved_words.tsv, 3719 words x 13 places): the parser refuses a
+# word exactly where LiveCode 9.6.3 does. Known extra: `multiply file by 2` (and binfile) compiles in LiveCode only.
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+from lc_reserved_words import SITES   # noqa: E402
+_rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(ROOT, 'data', 'lc_dictionary', 'reserved_words.tsv'))
+         if not l.startswith('#')][1:]
+_odd = 0
+for _r in _rows:
+    for _k, (_site, _form) in enumerate(SITES):
+        if _r[0] in ('file', 'binfile') and _site in ('multiply', 'divide'):
+            continue
+        try:
+            _ok = not parse_script(_form.replace('@', _r[0])).get('#errors')
+        except Exception:
+            _ok = False
+        if _ok != (_r[2 + 2 * _k] == ''):
+            _odd += 1
+            if _odd <= 5:
+                bad.append(('parse', 'reserved table: %s at %s' % (_r[0], _site), _r[2 + 2 * _k] or 'compiles', _ok))
+n += 1
+if _odd:
+    bad.append(('parse', 'reserved table', 0, '%d words differ' % _odd))
 for mode, label, want, got in bad:
     print('FAIL %-10s %s\n     want %r\n     got  %r' % (mode, label, want, got))
 print('%d of %d measured cases match LiveCode 9.6.3' % (n - len(bad), n))

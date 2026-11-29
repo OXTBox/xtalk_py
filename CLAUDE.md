@@ -76,6 +76,9 @@ repeating requirements into `LIB_<Name>` projects.
 
 - Case-insensitive: a variable named `tExt` or `tHere` is the keyword `text` / `there`.
 - A parameter named `pI` is the constant `pi`: LiveCode refuses it, and so does the Python parser since 28 Nov (ISSUES 0031, fixed).
+- Any LiveCode word (object words like `sb`/`btn`, keywords like `to`, function and property names like `sin`/`name`) cannot be
+  declared or used as a parameter: 1269 words, measured per place in `data/lc_dictionary/reserved_words.tsv`; the parser
+  refuses the same (x1-19). After a LiveCode/OXT upgrade, re-run `tools/lc_reserved_words.py`.
 - A one-line `if c then x` directly before an `else` line takes that else.
 - `does not begin with` is not xTalk: `not (x begins with y)`.
 - An array element is either a value or an array; putting into `a[i]["k"]` replaces `a[i]`.
