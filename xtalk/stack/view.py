@@ -525,7 +525,7 @@ class View:
             self.warped = None
         # mouse look is lockCursor + either cursor none (Raycasting_101) or the mouse put back by script each
         # frame (uDead: lockCursor, then set the screenMouseLoc to the centre); Escape in play mode lets it go
-        want = locked and (hide or self.warped is not None) and not self.freed
+        want = locked and (hide or self.warped is not None) and not self.freed and not self.game_paused()
         if want and not self.captured:
             m = rl.get_mouse_position()
             self.last_real = (m.x, m.y)
@@ -545,10 +545,14 @@ class View:
                 rl.show_cursor()
             self.captured = False
             self.cursor_hidden = False
-        hide = hide and not self.freed
+        hide = hide and not self.freed and not self.game_paused()
         if not self.captured and hide != self.cursor_hidden:
             (rl.hide_cursor if hide else rl.show_cursor)()
             self.cursor_hidden = hide
+
+    def game_paused(self):
+        """the game is paused (the global bPaused, the pause screen up): the mouse is the player's, never grabbed"""
+        return str(self.rt.G.get('bpaused', '')).lower() == 'true'
 
     def warp(self, x, y):
         """set the screenMouseLoc: x,y on the screen -> inside this window. While the mouse is grabbed the
@@ -1163,6 +1167,10 @@ class View:
             if self.fronts_take(65307):           # a front script took it first (GameNotes closing its box)
                 if hasattr(rt, 'log_clicks'):
                     rt.log_clicks.append('key escape (taken by a front script)')
+            elif not self.freed and rt.raw_key(65307):   # the game took it: its pause (LIB_SCREENS, 29 Nov 2026:
+                if hasattr(rt, 'log_clicks'):             # the xt3d bench pauses on Escape); while paused the mouse
+                    rt.log_clicks.append('key escape (the game\'s pause)')   # is not grabbed (capture)
+                self.capture()
             else:
                 self.freed = not self.freed
                 if hasattr(rt, 'log_clicks'):
