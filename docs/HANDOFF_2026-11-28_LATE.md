@@ -68,3 +68,10 @@ In the Python engine all 13 ran hidden with mouse clicks and drags; not yet in L
 1. Look at and merge what waits (each its own branch): xtalk_py `const-names` then `reserved-words`; bridge
    `raylib-examples-6`; LIB_PUBLIC `screenshots-28nov`. Then push.
 2. Tube top after that: s1-01 (pause + options screens in every game, LIB_SCREENS/PLAN.md, steps 1-7).
+
+## Done 29 Nov (step 1)
+- Merged + pushed on your word: xtalk_py `const-names` + `reserved-words` (main; full test list passes after the merge),
+  bridge `raylib-examples-6` (raylib-xtalk master), LIB_PUBLIC `screenshots-28nov` (main).
+- Comfy Games picture: bottom line with the folder paths cropped off (960x562) before it went public; the uncropped
+  copy never left this machine. Your uncommitted launcher change in LIB_PUBLIC was left as it was.
+- Next: step 2, s1-01.
