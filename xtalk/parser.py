@@ -30,7 +30,7 @@ CONSTANTS = {'empty', 'true', 'false', 'space', 'comma', 'return', 'cr', 'lf', '
 # Names LiveCode 9.6.3 refuses as a variable: measured per place for every dictionary word and engine token
 # (x1-19, ISSUES 0029/0031), generated into reserved_names.py. REFUSED_NAMES = the words refused everywhere,
 # repeat variables included (the constants, plus words whose value is their own name).
-from .reserved_names import LOCAL, DECLARE, REPEAT, TARGET, TARGET_MULDIV   # noqa: E402
+from .reserved_names import LOCAL, DECLARE, REPEAT, TARGET, TARGET_MULDIV, TARGET_KEY, TARGET_CHUNK   # noqa: E402
 REFUSED_NAMES = frozenset(REPEAT)
 TOKEN = re.compile(r'''
     (?P<ws>[ \t\r]+)
@@ -133,8 +133,13 @@ class Parser:
 
     def var_target(self, e, table=TARGET, code=None):
         """the container of put/add/...: a bare reserved word there is refused, as LiveCode does"""
-        if e[0] in ('const', 'var'):
-            self.var_name(e[1], code, table)
+        t = e
+        while t[0] == 'chunk':                 # item 1 of w: LiveCode refuses more words under a chunk (measured)
+            t, table = t[4], TARGET_CHUNK
+        if t[0] == 'idx':                      # w[1]: and more again as an array (measured: me, target, msg...)
+            self.var_name(t[1], code, TARGET_KEY)
+        elif t[0] in ('const', 'var'):
+            self.var_name(t[1], code, table)
         return e
 
     def skip_nl(self):

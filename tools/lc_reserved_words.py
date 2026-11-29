@@ -35,10 +35,14 @@ SITES = [
     ('constant', 'constant @ = 1'),
     ('param', 'on t @\nend t'),
     ('param2', 'on t pA, @\nend t'),
+    ('local2', 'local sQ, @'),
+    ('function_param', 'function f @\nend f'),
     ('repeat_with', 'on t\nrepeat with @ = 1 to 2\nend repeat\nend t'),
     ('repeat_each', 'on t\nrepeat for each line @ in "a"\nend repeat\nend t'),
     ('put_into', 'on t\nput 1 into @\nend t'),
     ('put_after', 'on t\nput 1 after @\nend t'),
+    ('put_key', 'on t\nput 1 into @[1]\nend t'),
+    ('put_chunk', 'on t\nput 1 into item 1 of @\nend t'),
     ('add', 'on t\nadd 1 to @\nend t'),
     ('subtract', 'on t\nsubtract 1 from @\nend t'),
     ('multiply', 'on t\nmultiply @ by 2\nend t'),
@@ -152,7 +156,8 @@ def main():
 
 # parser site -> the measured site whose 9.6.3 codes it uses (sites with identical sets share one)
 MODULE_SITES = [('LOCAL', 'local'), ('DECLARE', 'global'), ('REPEAT', 'repeat_with'),
-                ('TARGET', 'put_into'), ('TARGET_MULDIV', 'multiply')]
+                ('TARGET', 'put_into'), ('TARGET_MULDIV', 'multiply'), ('TARGET_KEY', 'put_key'),
+                ('TARGET_CHUNK', 'put_chunk')]
 
 
 def write_module():
@@ -165,7 +170,8 @@ def write_module():
            'Words LiveCode 9.6.3 refuses as a variable name (any case), with the error code it gives, per place:',
            'LOCAL = `local w`; DECLARE = `global w`, `constant w = 1` and a handler parameter (the same set);',
            'REPEAT = `repeat with w =` / `repeat for each line w in`; TARGET = `put/add/subtract ... into/to/from w`;',
-           'TARGET_MULDIV = `multiply/divide w by`. Measured with every dictionary word and every token of the',
+           'TARGET_MULDIV = `multiply/divide w by`; TARGET_KEY = `put 1 into w[1]`; TARGET_CHUNK = `put 1 into item 1',
+           'of w` (measured for put; the parser uses them for every target with a key or a chunk). Measured with every dictionary word and every token of the',
            'engine (x1-19, ISSUES 0029). OXT-Beyond 0.2.7 refuses the same, plus 3 words (see OXT_EXTRA)."""', '']
     for name, site in MODULE_SITES:
         i = head.index(site + '_lc963')

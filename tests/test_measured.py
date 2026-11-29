@@ -372,7 +372,9 @@ REFUSED = [('on t pI\nend t', 170), ('function f a,pi\nreturn 1\nend f', 170), (
 REFUSED += [('local sB', 219), ('local btn', 219), ('on t fld\nend t', 170), ('on t\nlocal tO\nend t', 219),
             ('local sIn', 219), ('local tExt', 219), ('global pLayer', 148), ('constant kTo = 1, sb = 2', 219),
             ('on t\nput 1 into sin\nend t', 300), ('on t\nmultiply to by 2\nend t', 117),
-            ('on t\nrepeat with name = 1 to 2\nend repeat\nput 1 into width\nend t', None)]
+            ('on t\nput 1 into sB[1]\nend t', 117), ('on t\nput 1 into item 1 of sB\nend t', 114),
+            ('on t\nput 1 into me[1]\nend t', 173), ('on t\nput 1 into char 1 of to\nend t', 114),
+            ('on t\nrepeat with name = 1 to 2\nend repeat\nput 1 into width\nput 1 into me\nend t', None)]
 for src, code in REFUSED:
     n += 1
     errs = parse_script(src).get('#errors', [])
