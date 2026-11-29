@@ -2,16 +2,16 @@
 
 Before this: HANDOFF_2026-11-28.md (the day: raylib examples, raylib-xtalk published).
 
-## Checked out right now (a matching pair: keep them together)
-- **xtalk_py: branch `effect-pixels`**, on top of `raylib-examples-py` (the Python example runner, 27 commits).
-  Merging `effect-pixels` into main brings both. Not merged, not pushed: waits for his "merge".
-- **LIB_SHADERS: branch `effect-pixels`** (shader uniforms renamed). Merge it TOGETHER with xtalk_py's: xtalk_py main
-  run against these shaders draws effects wrong (seen: 57 of 61 effect checks).
+## Checked out right now: main everywhere
+- **MERGED 28 Nov night on his word** ("Looks great! merge"; he looked at NeonArcade): xtalk_py `effect-pixels`
+  (which carried `raylib-examples-py`, the Python example runner) and LIB_SHADERS `effect-pixels`, both fast-forward
+  into main. Full test list passes on xtalk_py main after the merge. Not pushed.
+- xtalk_py and LIB_SHADERS stay a pair: the new shader uniforms need the new effects.py.
 - Bridge (now github.com/OXTBox/raylib-xtalk): master, everything merged, published v0.1.0; BINDINGS.md pull request
   raysan5/raylib#6456 open. The local folder keeps the name xt3D_Raylib_Livecode_Bridge.
 - LIB_SFX: main (raylibxtalk-id merged on his word: the cacophony demo plays on open).
 
-## Done tonight: x1-09 step 2, the glows' pixels (his look still to come)
+## Done tonight: x1-09 step 2, the glows' pixels (DONE: seen by him, merged)
 - Measured in LiveCode 9.6.3 WITH a window: the xt3d bench standalone (`tools/bench` in the bridge; it answered on
   port 8766 because 8768 is held, see below). `export snapshot from card 1 of stack ... to file ... as PNG` works
   there at the card's own size (the windowless standalone is still never to be used for snapshots).
@@ -24,10 +24,8 @@ Before this: HANDOFF_2026-11-28.md (the day: raylib examples, raylib-xtalk publi
 - Found on the way: ISSUES 0034 (blendLevel was not drawn, lineSize 0 drew a border; graphics fixed; buttons,
   fields, groups, images open; a polygon with no points drew a fake diagonal: that was NeonArcade's cyan smear).
 
-## For his look
-- NeonArcade in the Python window: `~/projects/xtalk_py/tools/open_stack.sh ~/projects/XTJSON/3DShufflepuckaroo_v5_NeonArcade`
-  The glows are TIGHTER than before on purpose (LiveCode's own size) and the cyan smear across the top is gone.
-- Then "merge" for xtalk_py effect-pixels + LIB_SHADERS effect-pixels (one word covers both).
+## His look: done
+- NeonArcade in the Python window: "Looks great!" (tighter glows, no cyan smear). Merged.
 
 ## Open
 - A stale bench copy from 06:58 this morning (Windows PID 8276, title "xt3d bench server") holds port 8768 with no
