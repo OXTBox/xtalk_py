@@ -197,7 +197,8 @@ class Session:
             elif verb == 'stats':
                 answer = str(rt.ctx[id(rt.harvest.main)].invoke('xbGameStats', [])) if self.game else 'not a game'
             elif verb == 'errors':
-                answer = '\n'.join(' '.join(str(x) for x in e) for e in rt.errors) or 'none'
+                load = ['will not compile: %s %s' % (o, err) for o, err in getattr(rt, 'load_errors', [])]   # ISSUES 0031
+                answer = '\n'.join(load + [' '.join(str(x) for x in e) for e in rt.errors]) or 'none'
             else:
                 return False, 'unknown step %r (click type key hold release frames eval run snap stats errors)' % verb
         except Exception as e:                       # noqa: BLE001  a step that fails says why; the session goes on

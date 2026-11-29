@@ -215,7 +215,9 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
         if rl.IsWindowReady():
             rl.CloseWindow()
     ms = sorted(state['ms'])
-    res = {'name': name, 'frames': state['frame'] + 1, 'errors': list(rt.errors),
+    # a handler LiveCode would not compile (the parser lists it, the handler is left out): reported first
+    load = [('script', obj, err) for obj, err in getattr(rt, 'load_errors', [])]
+    res = {'name': name, 'frames': state['frame'] + 1, 'errors': load + list(rt.errors),
            'caught': list(Interp.CATCH_LOG), 'saved': state['saved'], 'size': state['size'],
            'ms_median': ms[len(ms) // 2] if ms else 0, 'seconds': total}
     if not quiet:

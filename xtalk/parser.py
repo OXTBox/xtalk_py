@@ -290,7 +290,7 @@ class Parser:
                 p = ('e', ('url', p[1][1].lower(), p[1][2][0]))
             if p[0] == 'e' and p[1][0] == 'url' and p[1][1] in ('file', 'binfile'):
                 p = ('e', ('bin', '&', ('str', '\x00%s:' % p[1][1]), p[1][2]))
-            elif p[0] == 'e' and p[1][0] == 'var' and p[1][1].lower() in self.FILE_WORDS:
+            elif p[0] == 'e' and p[1][0] in ('var', 'const') and p[1][1].lower() in self.FILE_WORDS:   # eof is a constant (ISSUES 0031)
                 p = ('w', p[1][1].lower())
             out.append(p)
         return out
