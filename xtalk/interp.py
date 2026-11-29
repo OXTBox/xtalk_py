@@ -10,7 +10,7 @@ from .host import Host, wildcard, filter_pattern_parts
 CLOCK = [None]
 
 CONST = {'empty': '', 'true': 'true', 'false': 'false', 'space': ' ', 'comma': ',', 'return': '\n', 'cr': '\n',
-         'lf': '\n', 'newline': '\n', 'quote': '"', 'tab': '\t', 'pi': numstr(math.pi), 'colon': ':',
+         'lf': '\n', 'crlf': '\r\n', 'linefeed': '\n', 'eof': '\x04', 'quote': '"', 'tab': '\t', 'pi': numstr(math.pi), 'colon': ':',
          'slash': '/', 'backslash': '\\', 'null': '\0', 'formfeed': '\f', 'zero': '0', 'one': '1', 'two': '2',
          'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9', 'ten': '10'}
 
