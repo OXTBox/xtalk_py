@@ -1133,8 +1133,61 @@ class View:
         return io.want_capture_mouse
 
     # ------------------------------------------------------------ the loop
+    def follow_scale_props(self):
+        """a script set the stack's scaleFactor or fullScreen (LIB_SCREENS' ... > Options, 29 Nov 2026): the
+        window follows. scaleFactor multiplies the window's own scale (Windows' and the owner's Ctrl + / -);
+        fullScreen true: the largest scale that fits the screen (3:2 kept), no title bar, in the middle;
+        false: the scale and place from before. Never remembered as the owner's scale."""
+        st = self.rt.default_stack
+        sf, fs = str(self.prop(st, 'scalefactor') or '1'), str(self.prop(st, 'fullscreen') or 'false').lower()
+        if (sf, fs) == getattr(self, 'scale_props', ('1', 'false')):
+            return
+        old_sf, old_fs = getattr(self, 'scale_props', ('1', 'false'))
+        self.scale_props = (sf, fs)
+        quiet, self.on_scale = self.on_scale, None
+        try:
+            if fs == 'true' and old_fs != 'true':
+                self.before_full = (self.scale, self.place)
+                w, h = self.base_size
+                sw, sh = self.screen_px()
+                fit = min(sw / max(1, w), sh / max(1, h))
+                self.set_scale_exact(fit)
+                rl.set_window_state(rl.FLAG_WINDOW_UNDECORATED)
+                ws = windows_scale()
+                self.move_to((sw - w * fit) / 2 / ws, (sh - h * fit) / 2 / ws)
+            elif fs != 'true' and old_fs == 'true':
+                rl.clear_window_state(rl.FLAG_WINDOW_UNDECORATED)
+                scale, place = getattr(self, 'before_full', (self.scale, self.place))
+                self.set_scale_exact(scale)
+                self.move_to(*place)
+            if fs != 'true' and sf != old_sf:
+                try:
+                    new, old = float(sf), float(old_sf)
+                except ValueError:
+                    return
+                if new > 0 and old > 0:
+                    self.set_scale(self.scale / old * new)
+        finally:
+            self.on_scale = quiet
+
+    def set_scale_exact(self, s):
+        """the window to scale s with no rounding or limits (full screen fits the screen exactly)"""
+        if s <= 0 or s == self.scale:
+            return
+        self.scale = s
+        for k in [k for k in self.fonts if len(k) == 3]:
+            rl.unload_font(self.fonts.pop(k))
+        self.limits_px = None
+        self.apply_limits()
+        self.last_px = self.scaled_size()
+        rl.set_window_size(*self.last_px)
+        self.scale_imgui()
+        self.cache_dirty = True
+        self.wake()
+
     def follow_stack_size(self):
         """a script set the stack's size (the Library: set the width of me to 960): the window follows"""
+        self.follow_scale_props()
         st = self.rt.default_stack
         try:
             w, h = int(st.width), int(st.height)
