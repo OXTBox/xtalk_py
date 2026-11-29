@@ -3,11 +3,15 @@
 Before this: HANDOFF_2026-11-28_NIGHT.md (x1-09 glows merged). This session worked the Priority Tube from the top:
 ranks 1, 2, 3 and 4 (x1-17, x1-18, v1-01, x1-16 batch 6). Nothing merged, nothing pushed.
 
+## Checked out right now
+- xtalk_py: branch `const-names` (this file is on main too). Bridge: branch `raylib-examples-6`.
+- LIB_SYSTEM, LIB_VectorMap: main. Everything else as the NIGHT handoff left it (main).
+
 ## Branches waiting for your look (each one can be merged on its own)
 
 | Repo | Branch | What |
 |---|---|---|
-| xtalk_py | `const-names` | x1-17: the parser refuses constant names as variables (pI, cr, left, eof...), like LiveCode; `newline` is a plain variable in LiveCode (Python had it as a constant: fixed). x1-18: export_check PASS again (both exports were stale; exports also read the host script from the bridge folder since x1-12: fixed). Full test list passes. |
+| xtalk_py | `const-names` | x1-17: the parser refuses constant names as variables (pI, cr, left, eof...), like LiveCode; `newline` is a plain variable in LiveCode (Python had it as a constant: fixed); a refused handler is reported as "will not compile" (run_example_xt, xtpy errors). x1-18: export_check PASS again (both exports were stale; exports also read the host script from the bridge folder since x1-12: fixed). Full test list passes, games survey 59/61 (same two), all 132 examples run clean. |
 | xt3D_Raylib_Livecode_Bridge | `raylib-examples-6` | x1-16 batch 6: raygui's controls drawn in xTalk (`examples_xt/_parts/_gui.xtinc`) + 13 raylib examples that needed only raygui: **132 of 227 built**. |
 | LIB_VectorMap (new repo) | main | v1-01: `PLAN.md` from your note and your "Imagine this as 3D cities" stack. Plan only: 4 questions, my defaults in brackets. |
 
@@ -21,9 +25,10 @@ In the Python engine all 13 ran hidden with mouse clicks and drags; not yet in L
 
 ## What is left of the 227 raylib examples (all need you)
 
-- New bridge calls (your OK, your rebuild + repackage): cheapest first: shader.locs setter (6 rows), FontInfo (+4),
-  SetShaderValueV (+2), immediate rlgl (+7)... (PLAN_OUR_EXAMPLES.md, "Which missing calls unlock the most"). The
-  10 raygui rows that also need a call can use _gui.xtinc once the call exists.
+- New bridge calls (your OK, your rebuild + repackage). Recounted after batch 6, in this order: a shader.locs setter
+  unlocks 6 rows, + FontInfo 12, + SetShaderValueV 14, + every rlgl call 33, + LoadFontEx/codepoints 39, + image
+  pixels 46, + mesh arrays 51, + dropped files 56 (PLAN_OUR_EXAMPLES.md, "Which missing calls unlock the most").
+  227 = 51 bridge only + 92 with plain xTalk (all built but the hardware ones) + 84 waiting for calls.
 - Your hardware or a shown window: gamepad, touch, high-DPI, monitors, window flags, keyboard testbed, clipboard
   image, gestures; custom frame control needs a differently built DLL.
 
