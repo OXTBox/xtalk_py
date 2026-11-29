@@ -6,3 +6,4 @@ tests/.combined/
 imgui.ini
 run_files/
 exports/
+data/lc_dictionary/decoded/

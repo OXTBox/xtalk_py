@@ -27,9 +27,11 @@ CONSTANTS = {'empty', 'true', 'false', 'space', 'comma', 'return', 'cr', 'lf', '
              'colon', 'slash', 'backslash', 'null', 'zero', 'one', 'two', 'three', 'four',
              'five', 'six', 'seven', 'eight', 'nine', 'ten', 'formfeed', 'crlf', 'linefeed', 'eof'}
 # `newline` is NOT a constant in LiveCode 9.6.3: it is a plain variable (unset, it reads "newline"). Measured 28 Nov.
-# Names LiveCode 9.6.3 refuses as a parameter, local, global, repeat variable or put/add target (any case: `pI` is
-# `pi`). Measured 28 Nov (ISSUES 0031): every constant above, plus these words whose value is their own name.
-REFUSED_NAMES = CONSTANTS | {'end', 'up', 'down', 'left', 'right'}
+# Names LiveCode 9.6.3 refuses as a variable: measured per place for every dictionary word and engine token
+# (x1-19, ISSUES 0029/0031), generated into reserved_names.py. REFUSED_NAMES = the words refused everywhere,
+# repeat variables included (the constants, plus words whose value is their own name).
+from .reserved_names import LOCAL, DECLARE, REPEAT, TARGET, TARGET_MULDIV   # noqa: E402
+REFUSED_NAMES = frozenset(REPEAT)
 TOKEN = re.compile(r'''
     (?P<ws>[ \t\r]+)
   | (?P<cont>\\[ \t\r]*(?:(?:--|\#|//)[^\n]*|/\*[^\n]*?\*/[ \t\r]*)?\n)   # a comment may follow \ (measured)
@@ -119,17 +121,20 @@ class Parser:
         k, s, line = self.peek()
         raise XtError('line %d: %s (at %r)' % (line, msg, s))
 
-    def var_name(self, name, code):
-        """a name about to become a variable: LiveCode refuses a constant (ISSUES 0031); code = its error number"""
-        if name.lower() in REFUSED_NAMES:
-            raise XtError('line %d: "%s" is a constant and cannot name a variable (LiveCode error %d)'
-                          % (self.peek()[2], name, code))
+    def var_name(self, name, code, table):
+        """a name about to become a variable: refused where LiveCode 9.6.3 refuses it (table from reserved_names,
+        measured per place: x1-19); code = LiveCode's error number there, None = the table's own"""
+        c = table.get(name.lower())
+        if c is not None:
+            what = 'a constant' if name.lower() in CONSTANTS else 'a LiveCode word'
+            raise XtError('line %d: "%s" is %s and cannot name a variable here (LiveCode error %d)'
+                          % (self.peek()[2], name, what, code or c))
         return name
 
-    def var_target(self, e, code):
-        """the container of put/add/...: a bare constant there is refused"""
-        if e[0] == 'const' or (e[0] == 'var' and e[1].lower() in REFUSED_NAMES):
-            self.var_name(e[1], code)
+    def var_target(self, e, table=TARGET, code=None):
+        """the container of put/add/...: a bare reserved word there is refused, as LiveCode does"""
+        if e[0] in ('const', 'var'):
+            self.var_name(e[1], code, table)
         return e
 
     def skip_nl(self):
@@ -197,7 +202,7 @@ class Parser:
                 if k == 'op' and s == '@':
                     byref.append(len(params))        # the next name is passed by reference
                 elif k == 'id':
-                    params.append(self.var_name(s, 170))
+                    params.append(self.var_name(s, 170, DECLARE))
             self.skip_nl()
             body = self.block(('end',))
             self.expect_word('end')
@@ -308,7 +313,9 @@ class Parser:
         e = self.list_expr()
         for w in ('into', 'after', 'before'):
             if self.accept_word(w):
-                return ('put', e, w, self.var_target(self.expr(), 44))
+                if self.is_word('of') and self.peek(1)[0] not in ('nl', 'eof'):
+                    self.i += 1      # put 1 before of item 2 of L: LiveCode skips the stray `of` (measured 28 Nov)
+                return ('put', e, w, self.var_target(self.expr()))
         return ('print', e)
 
     def st_get(self):
@@ -317,20 +324,20 @@ class Parser:
     def st_add(self):
         e = self.expr()
         self.expect_word('to')
-        return ('arith', 'add', e, self.var_target(self.expr(), 44))
+        return ('arith', 'add', e, self.var_target(self.expr()))
 
     def st_subtract(self):
         e = self.expr()
         self.expect_word('from')
-        return ('arith', 'subtract', e, self.var_target(self.expr(), 44))
+        return ('arith', 'subtract', e, self.var_target(self.expr()))
 
     def st_multiply(self):
-        t = self.var_target(self.expr(), 44)
+        t = self.var_target(self.expr(), TARGET_MULDIV)
         self.expect_word('by')
         return ('arith', 'multiply', self.expr(), t)
 
     def st_divide(self):
-        t = self.var_target(self.expr(), 44)
+        t = self.var_target(self.expr(), TARGET_MULDIV)
         self.expect_word('by')
         return ('arith', 'divide', self.expr(), t)
 
@@ -378,7 +385,7 @@ class Parser:
 
     def st_delete(self):
         if self.accept_word('variable', 'local', 'global'):    # delete local sA (measured: empties it)
-            return ('delete', self.var_target(self.expr(), 78))
+            return ('delete', self.var_target(self.expr(), LOCAL, 78))
         return ('delete', self.expr())
 
     def st_replace(self):
@@ -463,28 +470,28 @@ class Parser:
         return ('return', e)
 
     def st_global(self):
-        names = [self.var_name(self.next()[1], 148)]
+        names = [self.var_name(self.next()[1], 148, DECLARE)]
         while self.accept_op(','):
-            names.append(self.var_name(self.next()[1], 148))
+            names.append(self.var_name(self.next()[1], 148, DECLARE))
         return ('global', names)
 
     def st_local(self):
         names, inits = [], []
         while True:
-            names.append(self.var_name(self.next()[1], 219))
+            names.append(self.var_name(self.next()[1], None, LOCAL))
             inits.append(self.expr() if self.accept_op('=') else None)
             if not self.accept_op(','):
                 break
         return ('local', names, inits)
 
     def st_constant(self):
-        name = self.next()[1]
+        name = self.var_name(self.next()[1], 219, DECLARE)
         self.expect_op('=')
         st = ('constant', name, self.expr())
         self.more_consts = []
         while self.is_op(','):                 # constant kA = 1, kB = 2: the rest go in after (script level)
             self.i += 1
-            n2 = self.next()[1]
+            n2 = self.var_name(self.next()[1], 219, DECLARE)
             self.expect_op('=')
             self.more_consts.append(('constant', n2, self.expr()))
         return st
@@ -587,7 +594,7 @@ class Parser:
         elif self.accept_word('until'):
             kind, params = 'until', self.expr()
         elif self.accept_word('with'):
-            v = self.var_name(self.next()[1], 330)
+            v = self.var_name(self.next()[1], 330, REPEAT)
             self.expect_op('=')
             a = self.expr()
             down = False
@@ -602,7 +609,7 @@ class Parser:
         elif self.accept_word('for'):
             if self.accept_word('each'):
                 ck = self.next()[1].lower()
-                v = self.var_name(self.next()[1], 330)
+                v = self.var_name(self.next()[1], 330, REPEAT)
                 self.expect_word('in')
                 kind, params = 'each', (ck, v, self.expr())
             else:

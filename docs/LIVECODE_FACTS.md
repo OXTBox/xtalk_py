@@ -585,3 +585,38 @@ The operand after `of` (chunks, counts, `the abs of`, properties) is one factor:
 
 Fixed in `xtalk/parser.py` (`p_of`); the cases are in tests/expr_cases.txt and golden.json (answers put in by
 hand from these lcmcp runs: tools/golden.py could not start its second LiveCode copy, slot 1, that day).
+
+## Reserved words: every word LiveCode refuses as a variable name (measured 28 Nov, x1-19; ISSUES 0029)
+
+How: every one-word name, synonym and Syntax word of the LiveCode Script dictionary (9.6.3 and OXT-Beyond 0.2.7)
+plus every token of the engine's table (`engine/src/lextable.cpp`, livecode/livecode tag 9.6.3): 3719 words, each
+compiled at 13 places with `set the script` of a new stack, on the 9.6.3 server AND OXT-Beyond's engine
+(`tools/lc_reserved_words.py`; table `data/lc_dictionary/reserved_words.tsv`; parser table `xtalk/reserved_names.py`).
+
+| place | refused | error |
+|---|---|---|
+| `local w` | 1269 | 219 (220 for `each`, `msg`) |
+| `global w`, `constant w = 1`, a parameter (1st or later) | 1267 (same set: `each`, `msg` pass) | 148 / 219 / 170 |
+| `repeat with w =`, `repeat for each line w in` | 49: the constants + up down left right end, arrow busy clock cross done hand help ibeam none plus scrollbarfactor watch infinity | 330 |
+| `put/add/subtract ... into/after/to/from w` | 466 | 300, 41, 114, ... (6 / 404 for add / subtract) |
+| `multiply/divide w by` | 469 (the 466 + to, rel, relative) | 252 / 80, 117, 44 ... |
+
+- Refused at a declaration: object words and short forms (button btn field fld sb grc img cd bg player...), keywords
+  (to of in the by each...), built-in function names (sin abs length...), property names (name width text left...),
+  plural forms from the token table (buttons cards...). `pLayer` = player, `tExt` = text, `sIn` = sin, `tO` = to,
+  `sBs` = sbs (scrollbars).
+- `repeat with name = 1 to 2` and `put 1 into width` COMPILE (the property words pass there). What they do when run
+  is NOT measured; the Python parser only matches compiling.
+- OXT-Beyond 0.2.7 refuses the same, plus 3 words 9.6.3 accepts everywhere: hypertalkcompatible,
+  usedesktopappearance, usesystemwindowcolor (its own properties). The parser follows 9.6.3.
+- `delete local w` / `delete variable w` need `w` declared first (error 78 otherwise, any name).
+- `put 1 before of item 2 of L` compiles and skips the stray `of` ("a,b" -> "a,1b"); `put 2 into of item 1 of L`
+  likewise. `put 1 into of` alone is error 41. Found in the owner's Edit_Trace card script; the parser skips it too.
+- Not matched on purpose: `multiply file by 2` / `binfile` compile in LiveCode, the Python parser refuses them.
+
+## The Dictionary's database (read 28 Nov, x1-19)
+
+The IDE Dictionary reads `Documentation/html_viewer/resources/data/api/api.sqlite` (9.6.3: 3943 entries, OXT-Beyond
+0.2.7: 3349). Each entry is a LiveCode array with every byte shifted by the entry's first byte; the format is in
+`tools/lc_dictionary_decode.py`. The engine's part comes from `docs/dictionary/*.lcdoc` (2078 files, plain text) in
+livecode/livecode; the rest from the IDE, libraries and extensions. Decoded copies stay local (git-ignored).
