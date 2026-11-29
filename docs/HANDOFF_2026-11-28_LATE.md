@@ -13,7 +13,7 @@ ranks 1, 2, 3 and 4 (x1-17, x1-18, v1-01, x1-16 batch 6). Nothing merged, nothin
 |---|---|---|
 | xtalk_py | `const-names` | x1-17: the parser refuses constant names as variables (pI, cr, left, eof...), like LiveCode; `newline` is a plain variable in LiveCode (Python had it as a constant: fixed); a refused handler is reported as "will not compile" (run_example_xt, xtpy errors). x1-18: export_check PASS again (both exports were stale; exports also read the host script from the bridge folder since x1-12: fixed). Full test list passes, games survey 59/61 (same two), all 132 examples run clean. |
 | xt3D_Raylib_Livecode_Bridge | `raylib-examples-6` | x1-16 batch 6: raygui's controls drawn in xTalk (`examples_xt/_parts/_gui.xtinc`) + 13 raylib examples that needed only raygui: **132 of 227 built**. |
-| LIB_VectorMap (new repo) | main | v1-01: `PLAN.md` from your note and your "Imagine this as 3D cities" stack. Plan only: 4 questions, my defaults in brackets. |
+| LIB_VectorMap (new repo) | main | v1-01: `PLAN.md`, ANSWERED by you 28 Nov late ("Your answers"): one session = one prefab city first, Vibecode3D neon, own app in LIB_DEV; distance from the centre decides the Tube order (3D web round the MCP). Next: step 1. |
 
 LIB_SYSTEM main: ISSUES 0031 and 0032 fixed (on const-names), 0029 extended (`tO` = the word `to`), STATUS.
 
@@ -37,3 +37,7 @@ In the Python engine all 13 ran hidden with mouse clicks and drags; not yet in L
 - The stale bench copy (Windows PID 8276, "xt3d bench server", since 06:58 28 Nov) holds port 8768: please close
   it, or say I may end it.
 - Next in the tube after x1-16: s1-01 (pause + options screens in every game).
+
+## Added after your answers (28 Nov late)
+- New Tube bubble x1-19: scrape the LiveCode Dictionary stacks for every reserved word, so the Python parser
+  refuses exactly what LiveCode refuses (closes ISSUES 0029). First: ask you where the dictionary stacks are.
