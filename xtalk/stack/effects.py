@@ -3,7 +3,7 @@
 
 Per object with an effect, at the window's scale:
   1. its shape: the object drawn alone into a texture, padded by the effect's size (+ distance, + line width);
-  2. grown (grow.fs: by LiveCode's spread; the inner effects shrink it instead), then blurred
+  2. grown (grow.fs: by LiveCode's spread, the inner effects as well), then blurred
      (blur.fs, across then down): the sizes LiveCode 9.6.3 draws, measured 28 Nov 2026 (fx_size below);
   3. drawn: dropShadow and outerGlow UNDER the object (glow.fs), colorOverlay, innerShadow, innerGlow OVER it
      (glow.fs / inner.fs). LiveCode's order: shadow, glow, object, overlay, inner shadow, inner glow.
@@ -165,7 +165,8 @@ class Effects:
         pad = 2
         for p, d in fx.items():
             extra = num(d, 'distance') if p in ('dropshadow', 'innershadow') else 0
-            pad = max(pad, num(d, 'size') + extra + 2)
+            grow, sigma = fx_size(d, 1.0)            # how far it reaches: the grow, then three sigmas of blur
+            pad = max(pad, math.ceil(grow + 3 * sigma) + extra + 2)
         try:
             pad += float(v.prop(o, 'lineSize') or 1)
         except ValueError:
@@ -197,7 +198,7 @@ class Effects:
         rl.rl_draw_render_batch_active()
         rl.rl_pop_matrix()
         rl.end_texture_mode()
-        # 2. per effect: the shape grown (inner effects: shrunk), then blurred, each by LiveCode's measured sizes
+        # 2. per effect: the shape grown, then blurred, each by LiveCode's measured sizes
         for p, d in fx.items():
             if p == 'coloroverlay':
                 continue
@@ -206,7 +207,9 @@ class Effects:
             if dst is None:
                 dst = c['blur'][p] = rl.load_render_texture(w, h)
                 rl.set_texture_filter(dst.texture, rl.TEXTURE_FILTER_BILINEAR)
-            self.grow(c['mask'], c['grow'], grow, p in ('innerglow', 'innershadow'), w, h)
+            # the inner effects too: spread GROWS the shape (their glow thins), measured 28 Nov (NeonArcade's paddle
+            # glow, size 67 spread 47: 80 at the edge in LiveCode; shrinking it gave 210)
+            self.grow(c['mask'], c['grow'], grow, False, w, h)
             self.blur(c['grow'], c['tmp'], sigma, (1, 0), w, h)
             self.blur(c['tmp'], dst, sigma, (0, 1), w, h)
         for p in [p for p in c['blur'] if p not in fx or p == 'coloroverlay']:

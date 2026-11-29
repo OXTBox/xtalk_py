@@ -533,7 +533,7 @@ tests/test_effects.py checks every line below):
 - **The pixels, measured 28 Nov evening** in LiveCode 9.6.3 WITH a window (the xt3d bench standalone, LIB_MCP port
   8766; `export snapshot from card 1 of stack "fxprobe" to file ... as PNG` answered at once and the picture is the
   card's own size, not stretched by the screen's 1.25). 26 probe cells (tests/effects_ref: red 60 x 60 squares on
-  black, white effects, values from his stacks plus one-key sweeps; fxgrid.py lists them):
+  black, white effects, values from his stacks plus one-key sweeps; fxgrid.py lists them; 3 more cells after a review):
   - filter: box3pass and gaussian draw the SAME (size 1, 10, 25: identical to the last pixel). range 128 = 255: no effect.
   - outerGlow = a gaussian blur of the shape, sigma about max(1, 0.95 * (size / 3 + 0.4)) pixels (fitted; reach about
     0.7 * size: size 10 lights 8 pixels, 110 just outside the edge with opacity 255, 2 at the 8th).
@@ -544,11 +544,14 @@ tests/test_effects.py checks every line below):
     pixels; size 0 = a hard copy. Under a translucent object (blendLevel 50) the object and its effects are ONE layer:
     no shadow under the object, the shadow itself at half (255 -> 127); knockout true and false draw the same.
   - innerGlow source edge glows in from the edge (size 16 spread 16: 123 at the edge); source center glows from the
-    middle out (size 10: 135 at the edge, 249 in the middle).
+    middle out (size 10: 135 at the edge, 249 in the middle). Spread GROWS the shape for the inner effects too, so a
+    big spread makes an inner glow thinner, not more solid (size 67 spread 47, NeonArcade's paddle: 80 at the edge).
   - colorOverlay: normal blend ((255,0,0) under (0,255,0) at 46 -> (209,46,0)).
-  - lineSize 0 on a filled graphic: no border at all (the Python window drew a 1-pixel black one: fixed).
-  The Python window follows these (xtalk/stack/effects.py fx_size; tests/test_effects.py compares all 26 cells with
-  LiveCode's pictures: mean 0.12, worst 0.33 of 255). Not measured: blendModes other than normal (all of his are
+  - lineSize 0 on a filled graphic (rectangle and oval measured): no border at all (the Python window drew a
+    1-pixel black one: fixed).
+  The Python window follows these (xtalk/stack/effects.py fx_size; tests/test_effects.py compares all 29 cells with
+  LiveCode's pictures: mean 0.13, worst 0.44 of 255). Checked at scale 1 only (his windows run at 1.25: the sizes
+  are scaled the same way, not compared with LiveCode at 1.25). Not measured: blendModes other than normal (all of his are
   normal), shapes other than a rectangle (the same shape texture is used for all).
 
 ## Object words cannot name variables (measured 28 Nov, 9.6.3 server in WSL)

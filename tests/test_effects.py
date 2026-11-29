@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Graphic effects (x1-09, docs/SHADERS.md) on a HIDDEN window: the effect properties, a stack without effects
-makes nothing, the pixels of a glow, a drop shadow, an inner glow and a color overlay, and 26 probe cells against
+makes nothing, the pixels of a glow, a drop shadow, an inner glow and a color overlay, and 29 probe cells against
 LiveCode 9.6.3's own pictures (tests/effects_ref, measured 28 Nov 2026). Needs the .venv.
 
     .venv/bin/python -I tests/test_effects.py
@@ -179,7 +179,7 @@ check('set to empty: size reads empty', fx('the outerGlow["size"] of X'), '')
 rt.run('delete graphic "M"')
 v.close()
 
-# the pixels against LiveCode 9.6.3's own (measured 28 Nov 2026 with the xt3d bench; tests/effects_ref: 26 probe cells,
+# the pixels against LiveCode 9.6.3's own (measured 28 Nov 2026 with the xt3d bench; tests/effects_ref: 29 probe cells,
 # red 60 x 60 squares on black, white effects; fxgrid.py says which cell is which). Each harvest drawn by tools/xtpy
 # in its own process (one raylib window a process), compared cell by cell on the colour channels.
 import subprocess, tempfile

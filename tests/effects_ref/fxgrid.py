@@ -17,9 +17,15 @@ SPECS = [  # name, effect, keys, shape blendLevel
  ("ds_ko1", "dropShadow", dict(size=0, distance=20, angle=0, knockout="true"), 50),
  ("is_a0", "innerShadow", dict(size=0, distance=10, angle=0)), ("is_his", "innerShadow", dict(size=3, distance=3, angle=0)),
  ("co_his", "colorOverlay", dict(color="0,255,0", opacity=46)),
+ # batch 3 (28 Nov, after the review): inner glow with a spread (NeonArcade's paddles), lineSize 0 on a filled oval
+ ("ig_20_27", "innerGlow", dict(size=20, spread=27)), ("ig_67_47", "innerGlow", dict(size=67, spread=47)),
+ ("ls0_oval", None, {}, 0, "oval"),
 ]
 BATCH = 12
-def batches(): return [SPECS[i:i + BATCH] for i in range(0, len(SPECS), BATCH)]
+def batches():
+    """batches 0-2: the first 26 cells (12, 12, 2); batch 3: the cells added after the review"""
+    first = SPECS[:26]
+    return [first[i:i + BATCH] for i in range(0, len(first), BATCH)] + [SPECS[26:]]
 def cell_rect(i):
     c, r = i % COLS, i // COLS
     x0, y0 = c * CELL + (CELL - SHAPE) // 2, r * CELL + (CELL - SHAPE) // 2
@@ -33,9 +39,10 @@ def xtalk(n):
          f'set the rect of stack "fxprobe" to 220,40,{220 + COLS * CELL},{40 + rows * CELL}', 'reset the templateGraphic']
     for i, s in enumerate(b):
         name, eff, keys = s[0], s[1], dict(s[2]); bl = s[3] if len(s) > 3 else 0
-        if eff != "colorOverlay": keys = {**W, **keys}
+        style = s[4] if len(s) > 4 else "rectangle"
+        if eff not in ("colorOverlay", None): keys = {**W, **keys}
         x0, y0, x1, y1 = cell_rect(i)
-        L += [f'create graphic "{name}"', f'set the style of graphic "{name}" to "rectangle"',
+        L += [f'create graphic "{name}"', f'set the style of graphic "{name}" to "{style}"',
               f'set the opaque of graphic "{name}" to true', f'set the lineSize of graphic "{name}" to 0',
               f'set the backgroundColor of graphic "{name}" to 255,0,0', f'set the rect of graphic "{name}" to {x0},{y0},{x1},{y1}',
               f'set the blendLevel of graphic "{name}" to {bl}']
