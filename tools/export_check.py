@@ -12,6 +12,8 @@ its state dump with the same bench run here (in memory, translating at load). Pa
   - nothing was opened (Python's open()) in ~/projects outside the export (the sources, XTJSON, LIB_GAMES...).
     Not seen by it: files raylib opens itself (xt3d_Load*: models, textures, sounds) and `there is a file`
     tests (they look, not open); a file a later level reads is not in this run either.
+An export made before a runtime or native change answers DIFFERENT (missing natives, other state): make it again
+with tools/export_py.py GAME first (ISSUES 0032: both exports were stale, 28 Nov).
 """
 import os, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

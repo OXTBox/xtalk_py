@@ -57,6 +57,8 @@ def setup():
     import xt3d_game_check as gc
     gc.BRIDGE = os.path.join(HERE, 'files', man['bridge'])
     gc.HOST = os.path.join(HERE, 'files', man['host'])
+    import xtalk.session as ses                 # make_stack (since x1-12) copies session.HOST: point it here too
+    ses.BRIDGE, ses.HOST = gc.BRIDGE, gc.HOST
 
 
 def main(a):
