@@ -57,3 +57,14 @@ In the Python engine all 13 ran hidden with mouse clicks and drags; not yet in L
   (same two). New refusals across all 1369 .livecodescript files: LCHarvest2 `tExt` and Spark's Bat Duel `sBs`, both
   files already fail in LiveCode for other reasons.
 - Merge: const-names first (or both together), then reserved-words.
+
+## Your answers before sleep (28 Nov, night)
+- `data/lc_dictionary/lextable_words.txt` (from the GPL engine source) may go to GitHub: your word.
+- Your 4 screenshots are on the public page: LIB_PUBLIC branch `screenshots-28nov` (new row "Tools made this month";
+  not pushed). The Comfy Games picture shows folder paths in its bottom line.
+- Old bench PID 8276 was already gone; port 8768 is free.
+
+## START TOMORROW HERE
+1. Look at and merge what waits (each its own branch): xtalk_py `const-names` then `reserved-words`; bridge
+   `raylib-examples-6`; LIB_PUBLIC `screenshots-28nov`. Then push.
+2. Tube top after that: s1-01 (pause + options screens in every game, LIB_SCREENS/PLAN.md, steps 1-7).
