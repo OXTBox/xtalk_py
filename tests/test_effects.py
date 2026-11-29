@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Graphic effects (x1-09, docs/SHADERS.md) on a HIDDEN window: the effect properties, a stack without effects
-makes nothing, and the pixels of a glow, a drop shadow, an inner glow and a color overlay. Needs the .venv.
+makes nothing, the pixels of a glow, a drop shadow, an inner glow and a color overlay, and 26 probe cells against
+LiveCode 9.6.3's own pictures (tests/effects_ref, measured 28 Nov 2026). Needs the .venv.
 
     .venv/bin/python -I tests/test_effects.py
 """
@@ -177,6 +178,46 @@ rt.run('set the outerGlow of graphic "M" to empty')
 check('set to empty: size reads empty', fx('the outerGlow["size"] of X'), '')
 rt.run('delete graphic "M"')
 v.close()
+
+# the pixels against LiveCode 9.6.3's own (measured 28 Nov 2026 with the xt3d bench; tests/effects_ref: 26 probe cells,
+# red 60 x 60 squares on black, white effects; fxgrid.py says which cell is which). Each harvest drawn by tools/xtpy
+# in its own process (one raylib window a process), compared cell by cell on the colour channels.
+import subprocess, tempfile
+REF = os.path.join(ROOT, 'tests', 'effects_ref')
+sys.path.insert(0, REF)
+import fxgrid                                    # noqa: E402
+def load_png(path):
+    img = rl.load_image(path)
+    cols = rl.load_image_colors(img)
+    w, h = img.width, img.height
+    px = [(cols[i].r, cols[i].g, cols[i].b) for i in range(w * h)]
+    rl.unload_image_colors(cols); rl.unload_image(img)
+    return w, h, px
+cells = []
+with tempfile.TemporaryDirectory() as tmp:
+    for n, batch in enumerate(fxgrid.batches()):
+        shot = os.path.join(tmp, 'py%d.png' % n)
+        subprocess.run([os.path.join(ROOT, 'tools', 'xtpy'), os.path.join(REF, 'harv_b%d' % n), 'snap ' + shot],
+                       capture_output=True, timeout=300)
+        if not os.path.isfile(shot):
+            check('effects ref batch %d drawn' % n, False, True)
+            continue
+        w, h, P = load_png(shot)
+        _, _, L = load_png(os.path.join(REF, 'lc_batch%d.png' % n))
+        for i, spec in enumerate(batch):
+            c, r = i % fxgrid.COLS, i // fxgrid.COLS
+            tot = 0
+            for y in range(r * fxgrid.CELL, (r + 1) * fxgrid.CELL):
+                for x in range(c * fxgrid.CELL, (c + 1) * fxgrid.CELL):
+                    a, b = P[y * w + x], L[y * w + x]
+                    tot += abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2])
+            mean = tot / (3 * fxgrid.CELL * fxgrid.CELL)
+            cells.append(mean)
+            check('as LiveCode draws it: %s (mean %.2f of 255)' % (spec[0], mean), mean <= 0.5, True)
+if cells:
+    print('against LiveCode: %d cells, mean %.2f, worst %.2f of 255' % (len(cells), sum(cells) / len(cells), max(cells)))
+check('as LiveCode draws it: all %d cells together within 0.2 of 255' % len(cells),
+      bool(cells) and sum(cells) / len(cells) <= 0.2, True)
 
 print('%d of %d effect checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)

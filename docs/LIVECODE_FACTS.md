@@ -500,7 +500,7 @@ handlers set destroyStack and close the mainStack themselves).
 - An option menu button (style menu, menuMode option): a new one's label is empty; `set the text` makes the label
   line 1 and the menuHistory 1; `set the menuHistory to 2` makes the label line 2.
 
-## Graphic effects (x1-09; the arrays measured 28 Nov, the pixels NOT YET)
+## Graphic effects (x1-09; the arrays measured 28 Nov, the pixels measured 28 Nov evening)
 
 The one probe (`create invisible stack`, a graphic with an outerGlow, `export snapshot from graphic ... with effects
 to tVar as PNG`) never answered, and the standalone server (port 8767) stayed silent afterwards (lead told).
@@ -530,9 +530,26 @@ tests/test_effects.py checks every line below):
   `set ... to empty` removes it (keys empty). `the outerGlow of X` alone reads empty (an array).
 - xTalk trap: `the keys of the outerGlow of graphic "G"` does not compile in LiveCode ("error in source
   expression"); write `the keys of (the outerGlow of graphic "G")`. (Our runtime takes both.)
-- Still NOT measured (needs a window and a snapshot, which hung the server on 27 Nov): what size, spread, range,
-  knockout and source DRAW, in pixels, and which way a shadow's angle points. The Python window keeps the
-  documented meaning for those (docs/SHADERS.md).
+- **The pixels, measured 28 Nov evening** in LiveCode 9.6.3 WITH a window (the xt3d bench standalone, LIB_MCP port
+  8766; `export snapshot from card 1 of stack "fxprobe" to file ... as PNG` answered at once and the picture is the
+  card's own size, not stretched by the screen's 1.25). 26 probe cells (tests/effects_ref: red 60 x 60 squares on
+  black, white effects, values from his stacks plus one-key sweeps; fxgrid.py lists them):
+  - filter: box3pass and gaussian draw the SAME (size 1, 10, 25: identical to the last pixel). range 128 = 255: no effect.
+  - outerGlow = a gaussian blur of the shape, sigma about max(1, 0.95 * (size / 3 + 0.4)) pixels (fitted; reach about
+    0.7 * size: size 10 lights 8 pixels, 110 just outside the edge with opacity 255, 2 at the 8th).
+  - spread grows the shape solid first, then blurs less: grow 1.1 * size * spread - 2 pixels (spread as 0..1),
+    sigma times (1 - spread) ^ 0.75; spread 255 = a solid band (size 10: 9 pixels) with HARD round corners.
+  - opacity scales the alpha straight (160: 110 -> 69).
+  - dropShadow / innerShadow: angle runs CLOCKWISE from the right (0 = shadow to the right, 90 = below), distance in
+    pixels; size 0 = a hard copy. Under a translucent object (blendLevel 50) the object and its effects are ONE layer:
+    no shadow under the object, the shadow itself at half (255 -> 127); knockout true and false draw the same.
+  - innerGlow source edge glows in from the edge (size 16 spread 16: 123 at the edge); source center glows from the
+    middle out (size 10: 135 at the edge, 249 in the middle).
+  - colorOverlay: normal blend ((255,0,0) under (0,255,0) at 46 -> (209,46,0)).
+  - lineSize 0 on a filled graphic: no border at all (the Python window drew a 1-pixel black one: fixed).
+  The Python window follows these (xtalk/stack/effects.py fx_size; tests/test_effects.py compares all 26 cells with
+  LiveCode's pictures: mean 0.12, worst 0.33 of 255). Not measured: blendModes other than normal (all of his are
+  normal), shapes other than a rectangle (the same shape texture is used for all).
 
 ## Object words cannot name variables (measured 28 Nov, 9.6.3 server in WSL)
 - `local sb` (any case: sB, SB), `local btn`, `local fld` do not compile: error 219 then 172 at the name.

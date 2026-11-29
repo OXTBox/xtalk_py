@@ -3,7 +3,8 @@
 
 Per object with an effect, at the window's scale:
   1. its shape: the object drawn alone into a texture, padded by the effect's size (+ distance, + line width);
-  2. blurred (blur.fs, across then down), radius = size;
+  2. grown (grow.fs: by LiveCode's spread; the inner effects shrink it instead), then blurred
+     (blur.fs, across then down): the sizes LiveCode 9.6.3 draws, measured 28 Nov 2026 (fx_size below);
   3. drawn: dropShadow and outerGlow UNDER the object (glow.fs), colorOverlay, innerShadow, innerGlow OVER it
      (glow.fs / inner.fs). LiveCode's order: shadow, glow, object, overlay, inner shadow, inner glow.
 The textures are made again only when the object changes (rect, points, text, props, scale).
@@ -18,6 +19,28 @@ UNDER = ('dropshadow', 'outerglow')
 OVER = ('coloroverlay', 'innershadow', 'innerglow')
 # what an effect draws when a key is not set: LiveCode's own (measured 28 Nov, LIVECODE_FACTS "Graphic effects")
 DEFAULTS = FX_DEFAULTS
+
+
+def fx_size(d, scale):
+    """(grow, sigma) in pixels for an effect, as LiveCode 9.6.3 draws it (measured 28 Nov 2026 with the xt3d bench:
+    26 probe cells, LIVECODE_FACTS "Graphic effects"; a glow's mean error about 0.2 of a level in 255): with a
+    spread the shape first grows by 1.1 * size * spread - 2 pixels; then a gaussian blur of sigma
+    max(1, 0.95 * (size / 3 + 0.4)) * (1 - spread) ^ 0.75 (spread as 0..1; none at spread 255).
+    The filter (box3pass, gaussian...) and range change nothing in LiveCode."""
+    size = max(0.0, num(d, 'size'))
+    sp = max(0.0, min(255.0, num(d, 'spread'))) / 255.0
+    grow = max(0.0, 1.1 * size * sp - 2.0) if sp > 0 else 0.0
+    sigma = 0.0 if size <= 0 or sp >= 1.0 else max(1.0, 0.95 * (size / 3.0 + 0.4)) * (1.0 - sp) ** 0.75
+    return grow * scale, sigma * scale
+
+
+def blend_alpha(view, o):
+    """1 - blendLevel / 100: a graphic and its effects drawn as one translucent layer"""
+    try:
+        bl = float(view.prop(o, 'blendLevel') or 0)
+    except ValueError:
+        bl = 0.0
+    return 1.0 - max(0.0, min(100.0, bl)) / 100.0
 
 
 def num(d, k, default=None):
@@ -67,7 +90,7 @@ class Effects:
     def forget(self, k):
         c = self.cache.pop(k, None)
         if c:
-            for rt_ in [c['mask'], c['tmp']] + list(c['blur'].values()):
+            for rt_ in [c['mask'], c['tmp'], c['grow']] + list(c['blur'].values()):
                 rl.unload_render_texture(rt_)
 
     def close(self):
@@ -83,8 +106,8 @@ class Effects:
         if self.shaders is not None:
             return bool(self.shaders)
         self.shaders = {}
-        names = {'blur': ('texel', 'dir', 'radius'), 'glow': ('glowColor', 'spread'),
-                 'inner': ('mask', 'shift', 'glowColor', 'spread', 'center')}
+        names = {'blur': ('texel', 'dir', 'sigma'), 'grow': ('texel', 'grow', 'erode'),
+                 'glow': ('glowColor', 'mask', 'shift', 'knock'), 'inner': ('mask', 'shift', 'glowColor', 'center')}
         for n, uniforms in names.items():
             path = os.path.join(SHADER_DIR, n + '.fs')
             if not os.path.isfile(path):
@@ -154,7 +177,10 @@ class Effects:
         w, h = min(w, 4096), min(h, 4096)
         if c is None or c['size'] != (w, h):
             self.forget(k)
-            c = {'mask': rl.load_render_texture(w, h), 'tmp': rl.load_render_texture(w, h), 'blur': {}, 'size': (w, h)}
+            c = {'mask': rl.load_render_texture(w, h), 'tmp': rl.load_render_texture(w, h),
+                 'grow': rl.load_render_texture(w, h), 'blur': {}, 'size': (w, h)}
+            for t in (c['mask'], c['tmp'], c['grow']):     # bilinear: a big blur samples between texels
+                rl.set_texture_filter(t.texture, rl.TEXTURE_FILTER_BILINEAR)
             self.cache[k] = c
         c['sig'], c['pad'] = s, pad
         # 1. the shape
@@ -171,27 +197,34 @@ class Effects:
         rl.rl_draw_render_batch_active()
         rl.rl_pop_matrix()
         rl.end_texture_mode()
-        # 2. a blur per effect that blurs (its own size)
+        # 2. per effect: the shape grown (inner effects: shrunk), then blurred, each by LiveCode's measured sizes
         for p, d in fx.items():
             if p == 'coloroverlay':
                 continue
-            radius = max(0.0, num(d, 'size')) * v.scale
+            grow, sigma = fx_size(d, v.scale)
             dst = c['blur'].get(p)
             if dst is None:
                 dst = c['blur'][p] = rl.load_render_texture(w, h)
-            self.blur(c['mask'], c['tmp'], radius, (1, 0), w, h)
-            self.blur(c['tmp'], dst, radius, (0, 1), w, h)
+                rl.set_texture_filter(dst.texture, rl.TEXTURE_FILTER_BILINEAR)
+            self.grow(c['mask'], c['grow'], grow, p in ('innerglow', 'innershadow'), w, h)
+            self.blur(c['grow'], c['tmp'], sigma, (1, 0), w, h)
+            self.blur(c['tmp'], dst, sigma, (0, 1), w, h)
         for p in [p for p in c['blur'] if p not in fx or p == 'coloroverlay']:
             rl.unload_render_texture(c['blur'].pop(p))
 
-    def blur(self, src, dst, radius, direction, w, h):
-        sh = self.shaders['blur'][0]
+    def grow(self, src, dst, grow, erode, w, h):
+        self.pass_('grow', src, dst, w, h, texel=(1.0 / w, 1.0 / h), grow=grow, erode=1.0 if erode else 0.0)
+
+    def blur(self, src, dst, sigma, direction, w, h):
+        self.pass_('blur', src, dst, w, h, texel=(1.0 / w, 1.0 / h), dir=direction, sigma=sigma)
+
+    def pass_(self, name, src, dst, w, h, **uniforms):
+        sh = self.shaders[name][0]
         rl.begin_texture_mode(dst)
         rl.clear_background(rl.BLANK)
         rl.begin_shader_mode(sh)
-        self.uniform('blur', 'texel', (1.0 / w, 1.0 / h))
-        self.uniform('blur', 'dir', direction)
-        self.uniform('blur', 'radius', radius)
+        for u, val in uniforms.items():
+            self.uniform(name, u, val)
         rl.rl_set_blend_factors(1, 0, 0x8006)    # copied as it is (no blending with the cleared texture);
         rl.begin_blend_mode(rl.BLEND_CUSTOM)     # the factors first: BeginBlendMode takes them as they are
         rl.draw_texture_rec(src.texture, rl.Rectangle(0, 0, w, -h), rl.Vector2(0, 0), rl.WHITE)
@@ -209,12 +242,13 @@ class Effects:
         fx = self.effects(o)
         w, h = c['size']
         ox, oy = o.rect[0] - c['pad'], o.rect[1] - c['pad']   # where it is now (the shape may have moved)
+        fa = blend_alpha(v, o)
         for p in which:
             d = fx.get(p)
             if d is None:
                 continue
             col = rgba(d, v)
-            spread = max(0.0, min(255.0, num(d, 'spread'))) / 255.0
+            col = col[:3] + (col[3] * fa,)
             dx = dy = 0.0
             if p in ('dropshadow', 'innershadow'):
                 a = math.radians(num(d, 'angle'))
@@ -228,13 +262,15 @@ class Effects:
             else:
                 name = 'glow'
                 tex = (c['mask'] if p == 'coloroverlay' else c['blur'][p]).texture
-                if p == 'coloroverlay':
-                    spread = 0.0
             sh = self.shaders[name][0]
             rl.rl_draw_render_batch_active()
             rl.begin_shader_mode(sh)
             self.uniform(name, 'glowColor', col)
-            self.uniform(name, 'spread', spread)
+            if name == 'glow':
+                # a translucent object: none of its glow / shadow under it (LiveCode draws them as one layer)
+                rl.set_shader_value_texture(sh, self.shaders['glow'][1]['mask'], c['mask'].texture)
+                self.uniform('glow', 'shift', (dx * v.scale / w, -dy * v.scale / h) if p == 'dropshadow' else (0.0, 0.0))
+                self.uniform('glow', 'knock', 1.0 if fa < 1.0 and p in UNDER else 0.0)
             if name == 'inner':
                 rl.set_shader_value_texture(sh, self.shaders['inner'][1]['mask'], c['mask'].texture)
                 # the sampled texture is drawn upside down (source height negative): down in the card is -v

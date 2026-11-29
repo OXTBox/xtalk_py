@@ -777,7 +777,22 @@ class View:
         style = self.prop(o, 'style') or 'rectangle'
         fill = colour(self.inherit(o, 'backgroundColor'), rl.Color(240, 240, 240, 255))
         line = colour(self.inherit(o, 'foregroundColor'), rl.BLACK)
-        lw = max(1, int(float(self.prop(o, 'lineSize') or 1)))
+        ls = self.prop(o, 'lineSize')
+        try:
+            ls = 1.0 if ls is None or ls == '' else float(ls)
+        except ValueError:
+            ls = 1.0
+        lw = max(1, int(ls))
+        if ls <= 0:                               # lineSize 0: no border at all (LiveCode, measured 28 Nov)
+            line = rl.Color(line.r, line.g, line.b, 0)
+        if getattr(self, 'fx_origin', None) is None:
+            # blendLevel: the graphic (and its effects, effects.blend_alpha) drawn translucent; not in an effect's
+            # shape texture, whose alpha is the shape itself
+            from .effects import blend_alpha
+            fa = blend_alpha(self, o)
+            if fa < 1.0:
+                fill = rl.Color(fill.r, fill.g, fill.b, int(round(fill.a * fa)))
+                line = rl.Color(line.r, line.g, line.b, int(round(line.a * fa)))
         filled = self.on(o, 'filled') or self.on(o, 'opaque')
         rc = self.rect(o)
         if style in ('rectangle', 'roundrect'):

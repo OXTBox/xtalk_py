@@ -1,0 +1,24 @@
+{
+  "type": "stack", "name": "fxprobe", "role": "main", "id": 1055,
+  "rect": [220,40,1180,280],
+  "size": [960,240],
+  "file": "C:/LIB_MCP/fxprobe_b2.livecode",
+  "props": {"title": "Opus | fx probe", "visible": true},
+  "effective": {"textFont": "Segoe UI", "textSize": 12, "textStyle": "plain", "foregroundColor": [0,0,0], "backgroundColor": [0,0,0]},
+  "cards": [
+    {
+      "type": "card", "name": "", "id": 1002, "number": 1,
+      "props": {"backColor": [0,0,0]},
+      "controls": [
+        {
+          "type": "graphic", "name": "is_his", "id": 1054, "layer": 1, "rect": [90,90,150,150],
+          "props": {"backColor": [255,0,0], "filled": true, "innerShadow": {"angle": 0, "blendmode": "normal", "color": "255,255,255", "distance": 3, "filter": "box3pass", "opacity": 255, "size": 3, "spread": 0}, "lineSize": 0, "opaque": true}
+        },
+        {
+          "type": "graphic", "name": "co_his", "id": 1055, "layer": 2, "rect": [330,90,390,150],
+          "props": {"backColor": [255,0,0], "colorOverlay": {"blendmode": "normal", "color": "0,255,0", "opacity": 46}, "filled": true, "lineSize": 0, "opaque": true}
+        }
+      ]
+    }
+  ]
+}

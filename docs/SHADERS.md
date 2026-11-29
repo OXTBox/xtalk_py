@@ -1,4 +1,11 @@
-# Graphic effects in the Python window (x1-09, 27 Nov)
+# Graphic effects in the Python window (x1-09, 27 Nov; calibrated to LiveCode 28 Nov)
+
+**28 Nov: the pixels are LiveCode's own** (measured with the xt3d bench, LIVECODE_FACTS "Graphic effects"): a new
+pass `grow.fs` grows the shape by the spread (inner effects shrink it), `blur.fs` takes LiveCode's sigma (effects.py
+`fx_size`), blendLevel draws a graphic and its effects as one translucent layer (nothing under it), lineSize 0 has no
+border. 26 probe cells match within 0.12 of 255 on average (tests/test_effects.py, tests/effects_ref). The notes
+below about "documented meaning" and "spread = how much stays solid" are history.
+
 
 LiveCode's five graphic effects are drawn by the Python window with three GPU shaders kept in
 `~/projects/LIB_SHADERS/shaders` (`blur.fs`, `glow.fs`, `inner.fs`; `XTALK_SHADERS=<folder>` points elsewhere).
