@@ -24,8 +24,12 @@ KNOWN_PROPS = {'width', 'height', 'left', 'right', 'top', 'bottom', 'loc', 'loca
                'foregroundcolor', 'backgroundcolor', 'selectedline', 'imagedata', 'rotation', 'opaque'}
 PROP_ADJ = {'short', 'long', 'abbreviated', 'abbrev', 'effective', 'default', 'system', 'internet'}
 CONSTANTS = {'empty', 'true', 'false', 'space', 'comma', 'return', 'cr', 'lf', 'quote', 'tab', 'pi',
-             'colon', 'slash', 'backslash', 'newline', 'null', 'zero', 'one', 'two', 'three', 'four',
-             'five', 'six', 'seven', 'eight', 'nine', 'ten', 'formfeed'}
+             'colon', 'slash', 'backslash', 'null', 'zero', 'one', 'two', 'three', 'four',
+             'five', 'six', 'seven', 'eight', 'nine', 'ten', 'formfeed', 'crlf', 'linefeed', 'eof'}
+# `newline` is NOT a constant in LiveCode 9.6.3: it is a plain variable (unset, it reads "newline"). Measured 28 Nov.
+# Names LiveCode 9.6.3 refuses as a parameter, local, global, repeat variable or put/add target (any case: `pI` is
+# `pi`). Measured 28 Nov (ISSUES 0031): every constant above, plus these words whose value is their own name.
+REFUSED_NAMES = CONSTANTS | {'end', 'up', 'down', 'left', 'right'}
 TOKEN = re.compile(r'''
     (?P<ws>[ \t\r]+)
   | (?P<cont>\\[ \t\r]*(?:(?:--|\#|//)[^\n]*|/\*[^\n]*?\*/[ \t\r]*)?\n)   # a comment may follow \ (measured)
@@ -115,6 +119,19 @@ class Parser:
         k, s, line = self.peek()
         raise XtError('line %d: %s (at %r)' % (line, msg, s))
 
+    def var_name(self, name, code):
+        """a name about to become a variable: LiveCode refuses a constant (ISSUES 0031); code = its error number"""
+        if name.lower() in REFUSED_NAMES:
+            raise XtError('line %d: "%s" is a constant and cannot name a variable (LiveCode error %d)'
+                          % (self.peek()[2], name, code))
+        return name
+
+    def var_target(self, e, code):
+        """the container of put/add/...: a bare constant there is refused"""
+        if e[0] == 'const' or (e[0] == 'var' and e[1].lower() in REFUSED_NAMES):
+            self.var_name(e[1], code)
+        return e
+
     def skip_nl(self):
         while self.peek()[0] == 'nl':
             self.i += 1
@@ -180,7 +197,7 @@ class Parser:
                 if k == 'op' and s == '@':
                     byref.append(len(params))        # the next name is passed by reference
                 elif k == 'id':
-                    params.append(s)
+                    params.append(self.var_name(s, 170))
             self.skip_nl()
             body = self.block(('end',))
             self.expect_word('end')
@@ -291,7 +308,7 @@ class Parser:
         e = self.list_expr()
         for w in ('into', 'after', 'before'):
             if self.accept_word(w):
-                return ('put', e, w, self.expr())
+                return ('put', e, w, self.var_target(self.expr(), 44))
         return ('print', e)
 
     def st_get(self):
@@ -300,20 +317,20 @@ class Parser:
     def st_add(self):
         e = self.expr()
         self.expect_word('to')
-        return ('arith', 'add', e, self.expr())
+        return ('arith', 'add', e, self.var_target(self.expr(), 44))
 
     def st_subtract(self):
         e = self.expr()
         self.expect_word('from')
-        return ('arith', 'subtract', e, self.expr())
+        return ('arith', 'subtract', e, self.var_target(self.expr(), 44))
 
     def st_multiply(self):
-        t = self.expr()
+        t = self.var_target(self.expr(), 44)
         self.expect_word('by')
         return ('arith', 'multiply', self.expr(), t)
 
     def st_divide(self):
-        t = self.expr()
+        t = self.var_target(self.expr(), 44)
         self.expect_word('by')
         return ('arith', 'divide', self.expr(), t)
 
@@ -360,7 +377,8 @@ class Parser:
         return ('cmd', 'convert', parts)
 
     def st_delete(self):
-        self.accept_word('variable', 'local', 'global')     # delete local sA (measured: empties it)
+        if self.accept_word('variable', 'local', 'global'):    # delete local sA (measured: empties it)
+            return ('delete', self.var_target(self.expr(), 78))
         return ('delete', self.expr())
 
     def st_replace(self):
@@ -445,15 +463,15 @@ class Parser:
         return ('return', e)
 
     def st_global(self):
-        names = [self.next()[1]]
+        names = [self.var_name(self.next()[1], 148)]
         while self.accept_op(','):
-            names.append(self.next()[1])
+            names.append(self.var_name(self.next()[1], 148))
         return ('global', names)
 
     def st_local(self):
         names, inits = [], []
         while True:
-            names.append(self.next()[1])
+            names.append(self.var_name(self.next()[1], 219))
             inits.append(self.expr() if self.accept_op('=') else None)
             if not self.accept_op(','):
                 break
@@ -569,7 +587,7 @@ class Parser:
         elif self.accept_word('until'):
             kind, params = 'until', self.expr()
         elif self.accept_word('with'):
-            v = self.next()[1]
+            v = self.var_name(self.next()[1], 330)
             self.expect_op('=')
             a = self.expr()
             down = False
@@ -584,7 +602,7 @@ class Parser:
         elif self.accept_word('for'):
             if self.accept_word('each'):
                 ck = self.next()[1].lower()
-                v = self.next()[1]
+                v = self.var_name(self.next()[1], 330)
                 self.expect_word('in')
                 kind, params = 'each', (ck, v, self.expr())
             else:

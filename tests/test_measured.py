@@ -17,6 +17,12 @@ from xtalk.pyrt import Runtime                                # noqa: E402
 from xtalk.transpile import translate_script                  # noqa: E402
 
 CASES = [
+    ('newline is a plain variable, crlf / linefeed / eof are constants (ISSUES 0031, measured 28 Nov)', '''
+function t
+   local tA
+   put newline into tA
+   return tA & "|" & charToNum(eof) & "|" & the number of chars of crlf & "|" & (linefeed is lf) & "|" & up & left
+end t''', 'newline|4|2|true|upleft'),
     ('filter with regex pattern / wildcard pattern: regex found anywhere, both follow the caseSensitive (x1-04, measured 27 Nov)', '''
 function t
 local t, u, r
@@ -345,6 +351,20 @@ for label, src, want in STACK_CASES:
             bad.append(('stack ' + mode, label, want, got))
         elif '-v' in sys.argv:
             print('ok   stack %-4s %s' % (mode, label))
+# A constant cannot name a variable: LiveCode 9.6.3 refuses the script (ISSUES 0031, measured 28 Nov); the parser
+# lists the handler under #errors with LiveCode's error number. The last one must parse (a key, newline, a property).
+REFUSED = [('on t pI\nend t', 170), ('function f a,pi\nreturn 1\nend f', 170), ('on t\nlocal Empty\nend t', 219),
+           ('global cr\non t\nend t', 148), ('local up\non t\nend t', 219), ('on t\nput 1 into pI\nend t', 44),
+           ('on t\nrepeat with pi = 1 to 2\nend repeat\nend t', 330),
+           ('on t\nrepeat for each item Pi in 1\nend repeat\nend t', 330), ('on t\nadd 1 to left\nend t', 44),
+           ('on t\ndelete local pi\nend t', 78), ('on t\nmultiply eof by 2\nend t', 44),
+           ('on t sQ, tB\nput 1 into tA[pi]\nput 1 into newline\nput the left of me into tX\ndelete char 1 of tX\nend t', None)]
+for src, code in REFUSED:
+    n += 1
+    errs = parse_script(src).get('#errors', [])
+    ok = (not errs) if code is None else (len(errs) == 1 and ('LiveCode error %d)' % code) in errs[0])
+    if not ok:
+        bad.append(('parse', 'refused name: ' + src.replace('\n', ' / '), code, errs))
 for mode, label, want, got in bad:
     print('FAIL %-10s %s\n     want %r\n     got  %r' % (mode, label, want, got))
 print('%d of %d measured cases match LiveCode 9.6.3' % (n - len(bad), n))

@@ -559,6 +559,15 @@ tests/test_effects.py checks every line below):
   `sb` = scrollbar, `btn` = button, `fld` = field. `local sQ`, `tB`, `kb`, `gb` compile.
 - The Python parser accepts them (ISSUES 0029). Other object words not yet measured.
 
+## Constants cannot name variables (measured 28 Nov, 9.6.3 standalone, `set the script` of a new stack; ISSUES 0031)
+- Refused in any case (`pI` = `pi`) as a parameter (error 170), handler local (219), script local (219), global (148),
+  `put/add/multiply ... into/to` target (44), `repeat with` / `repeat for each` variable (330), `delete local` (78):
+  empty true false space comma return cr lf quote tab pi colon slash backslash null zero..ten formfeed crlf linefeed
+  eof, and end up down left right (these four read as their own name).
+- `newline` is NOT a constant: it compiles as a variable and, unset, reads "newline".
+- `eof` is numToChar(4); `crlf` two chars; `linefeed` = lf. `put 1 into tA[pi]` compiles (pi as a key).
+- The Python parser now refuses the same names (handler goes to #errors with LiveCode's number); tests/test_measured.py.
+
 ## `^` after `of` (measured 28 Nov, 9.6.3 standalone; found by the raylib example core_3d_camera_fps)
 
 The operand after `of` (chunks, counts, `the abs of`, properties) is one factor: `^` stays outside it.
