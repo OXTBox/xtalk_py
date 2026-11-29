@@ -909,7 +909,7 @@ class View:
                 lit = n in hl
                 if lit:
                     rl.draw_rectangle(int(rc.x + 1), int(y), int(rc.width - 2 - sbw), int(lh), rl.Color(0, 120, 215, 255))
-                x = x0
+                x = x0 + self.row_shift(o, rc, a, b, m, sbw)
                 for i, j, st in styled.runs(o.text, o.styles, a, b):
                     piece = o.text[i:j]
                     w = self.measure(o, piece, size, st)
@@ -936,6 +936,16 @@ class View:
                 ty = tr.y + (tr.height - th) * min(1, scroll / max(1, total - rc.height))
                 rl.draw_rectangle_rec(rl.Rectangle(tr.x + 3, ty, sbw - 6, th), rl.Color(193, 193, 193, 255))
 
+    def row_shift(self, o, rc, a, b, m, sbw):
+        """a field row's start under textAlign: center / right move it into the room left over (left: 0)"""
+        al = (self.prop(o, 'textAlign') or 'left').lower()
+        if al not in ('center', 'right'):
+            return 0
+        room = rc.width - m - 4 - sbw - self.rt.text_width(o, a, b)
+        if room <= 0:
+            return 0
+        return room / 2 if al == 'center' else room
+
     def draw_selection(self, o, rc, rows, lh, m, scroll):
         """the focused field: its selection (blue) or a blinking caret, row by row as drawn"""
         rt = self.rt
@@ -943,8 +953,10 @@ class View:
         s, e = sorted(max(0, min(n, v)) for v in rt.sel)
         x0, y0 = rc.x + m / 2 + 2, rc.y + m / 2 - scroll
         caret_row = rt.row_of(o, s) if s == e else -1
+        sbw = rt.field_metrics(o)[4]
         for r, (ln, a, b) in enumerate(rows):
             y = y0 + r * lh
+            x0 = rc.x + m / 2 + 2 + self.row_shift(o, rc, a, b, m, sbw)
             if s != e and s <= b and e >= a:
                 ls, le = max(s, a), min(e, b)
                 xa = x0 + rt.text_width(o, a, ls)
