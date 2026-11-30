@@ -256,5 +256,30 @@ check('run: close click -> request, closeStack', rt.G['glog'], 'request;closeSta
 check('run: place remembered at close', {k: V.remembered_windows()['run test'].get(k) for k in ('left', 'top')},
       {'left': 200, 'top': 32})
 
+# 9. a script's scaleFactor and fullScreen (LIB_SCREENS ... > Options, 29 Nov 2026)
+rt, v = window(MINI)
+st = rt.default_stack
+v.on_scale = lambda s: BAD.append('scaleFactor remembered as the owner\'s scale')
+rt.run('set the scaleFactor of this stack to 1.5')
+frames(v)
+check('scaleFactor 1.5: the window 1.5 times bigger', (rl.get_screen_width(), rl.get_screen_height()), (450, 300))
+check('scaleFactor: the stack keeps its units', (st.width, st.height), (300, 200))
+rt.run('set the scaleFactor of this stack to 1')
+frames(v)
+check('scaleFactor 1: back', (rl.get_screen_width(), rl.get_screen_height()), (300, 200))
+before = v.place
+rt.run('set the fullScreen of this stack to true')
+frames(v)
+sw, sh = v.screen_px()
+fit = min(sw / 300, sh / 200)
+check('fullScreen: the largest scale that fits, 3:2 kept', round(v.scale, 4), round(fit, 4))
+check('fullScreen: the stack keeps its units', (st.width, st.height), (300, 200))
+check('fullScreen: no title bar', rl.is_window_state(rl.FLAG_WINDOW_UNDECORATED), True)
+rt.run('set the fullScreen of this stack to false')
+frames(v)
+check('fullScreen off: scale and place back', (v.scale, v.place), (1.0, before))
+check('fullScreen off: title bar back', rl.is_window_state(rl.FLAG_WINDOW_UNDECORATED), False)
+rl.close_window()
+
 print('%d of %d window rule checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)

@@ -525,7 +525,7 @@ class View:
             self.warped = None
         # mouse look is lockCursor + either cursor none (Raycasting_101) or the mouse put back by script each
         # frame (uDead: lockCursor, then set the screenMouseLoc to the centre); Escape in play mode lets it go
-        want = locked and (hide or self.warped is not None) and not self.freed
+        want = locked and (hide or self.warped is not None) and not self.freed and not self.game_paused()
         if want and not self.captured:
             m = rl.get_mouse_position()
             self.last_real = (m.x, m.y)
@@ -545,10 +545,14 @@ class View:
                 rl.show_cursor()
             self.captured = False
             self.cursor_hidden = False
-        hide = hide and not self.freed
+        hide = hide and not self.freed and not self.game_paused()
         if not self.captured and hide != self.cursor_hidden:
             (rl.hide_cursor if hide else rl.show_cursor)()
             self.cursor_hidden = hide
+
+    def game_paused(self):
+        """the game is paused (the global bPaused, the pause screen up): the mouse is the player's, never grabbed"""
+        return str(self.rt.G.get('bpaused', '')).lower() == 'true'
 
     def warp(self, x, y):
         """set the screenMouseLoc: x,y on the screen -> inside this window. While the mouse is grabbed the
@@ -1129,8 +1133,61 @@ class View:
         return io.want_capture_mouse
 
     # ------------------------------------------------------------ the loop
+    def follow_scale_props(self):
+        """a script set the stack's scaleFactor or fullScreen (LIB_SCREENS' ... > Options, 29 Nov 2026): the
+        window follows. scaleFactor multiplies the window's own scale (Windows' and the owner's Ctrl + / -);
+        fullScreen true: the largest scale that fits the screen (3:2 kept), no title bar, in the middle;
+        false: the scale and place from before. Never remembered as the owner's scale."""
+        st = self.rt.default_stack
+        sf, fs = str(self.prop(st, 'scalefactor') or '1'), str(self.prop(st, 'fullscreen') or 'false').lower()
+        if (sf, fs) == getattr(self, 'scale_props', ('1', 'false')):
+            return
+        old_sf, old_fs = getattr(self, 'scale_props', ('1', 'false'))
+        self.scale_props = (sf, fs)
+        quiet, self.on_scale = self.on_scale, None
+        try:
+            if fs == 'true' and old_fs != 'true':
+                self.before_full = (self.scale, self.place)
+                w, h = self.base_size
+                sw, sh = self.screen_px()
+                fit = min(sw / max(1, w), sh / max(1, h))
+                self.set_scale_exact(fit)
+                rl.set_window_state(rl.FLAG_WINDOW_UNDECORATED)
+                ws = windows_scale()
+                self.move_to((sw - w * fit) / 2 / ws, (sh - h * fit) / 2 / ws)
+            elif fs != 'true' and old_fs == 'true':
+                rl.clear_window_state(rl.FLAG_WINDOW_UNDECORATED)
+                scale, place = getattr(self, 'before_full', (self.scale, self.place))
+                self.set_scale_exact(scale)
+                self.move_to(*place)
+            if fs != 'true' and sf != old_sf:
+                try:
+                    new, old = float(sf), float(old_sf)
+                except ValueError:
+                    return
+                if new > 0 and old > 0:
+                    self.set_scale(self.scale / old * new)
+        finally:
+            self.on_scale = quiet
+
+    def set_scale_exact(self, s):
+        """the window to scale s with no rounding or limits (full screen fits the screen exactly)"""
+        if s <= 0 or s == self.scale:
+            return
+        self.scale = s
+        for k in [k for k in self.fonts if len(k) == 3]:
+            rl.unload_font(self.fonts.pop(k))
+        self.limits_px = None
+        self.apply_limits()
+        self.last_px = self.scaled_size()
+        rl.set_window_size(*self.last_px)
+        self.scale_imgui()
+        self.cache_dirty = True
+        self.wake()
+
     def follow_stack_size(self):
         """a script set the stack's size (the Library: set the width of me to 960): the window follows"""
+        self.follow_scale_props()
         st = self.rt.default_stack
         try:
             w, h = int(st.width), int(st.height)
@@ -1163,6 +1220,10 @@ class View:
             if self.fronts_take(65307):           # a front script took it first (GameNotes closing its box)
                 if hasattr(rt, 'log_clicks'):
                     rt.log_clicks.append('key escape (taken by a front script)')
+            elif not self.freed and rt.raw_key(65307):   # the game took it: its pause (LIB_SCREENS, 29 Nov 2026:
+                if hasattr(rt, 'log_clicks'):             # the xt3d bench pauses on Escape); while paused the mouse
+                    rt.log_clicks.append('key escape (the game\'s pause)')   # is not grabbed (capture)
+                self.capture()
             else:
                 self.freed = not self.freed
                 if hasattr(rt, 'log_clicks'):
