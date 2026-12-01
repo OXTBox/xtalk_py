@@ -628,3 +628,9 @@ livecode/livecode; the rest from the IDE, libraries and extensions. Decoded copi
   no screen the rect does not change. The Dictionary's modes: empty (resize, the old way), exactFit, letterbox (scaled,
   3:2 kept, bars), noBorder, noScale, showAll.
 - With no window the screenRects is empty. What a shown window does with these is not measured yet (LIB_SCREENS step 1).
+
+## Script locals are shared only BELOW their `local` line (measured 30 Nov 2026, 9.6.3 server)
+A script: `command setIt / put 42 into sShared / end setIt`, `function readEarly / return sShared / end`, then
+`local sShared`, then `function readLate / return sShared / end`. After `send "setIt"`: readEarly answers `sShared`
+(its own unset variable: the literal), readLate answers empty. So a handler above the declaration never sees the
+script local; setIt's 42 went into its own handler variable. xtalk_py shares it script-wide (ISSUES 0037).
