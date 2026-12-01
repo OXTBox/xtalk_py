@@ -916,4 +916,102 @@ def xt3d_HandleCount(*a):
     return '-1' if t is None else str(t.count())
 
 
+# ---- mesh arrays (round 6 of x1-16, 1 Dec). Read: a number list (ASCII, comma-joined; the C side returns it
+# through the bytes path, as text a script reads). Build: arrays exactly as given, nothing worked out, uploaded.
+_MESH_ARRAYS = {   # name: (field, numbers a vertex (0 = indices), kind)
+    'vertices': ('vertices', 3, 'f'), 'texcoords': ('texcoords', 2, 'f'), 'texcoords2': ('texcoords2', 2, 'f'),
+    'normals': ('normals', 3, 'f'), 'tangents': ('tangents', 4, 'f'), 'colors': ('colors', 4, 'b'),
+    'indices': ('indices', 0, 'i')}
+
+
+def xt3d_MeshGetArray(*a):
+    """mesh, which -> one array as a number list ("" when the mesh has none)"""
+    from ..values import to_text
+    a = _pad(a, 2)
+    m = T_Mesh.get(I(a[0]))
+    BYTES['len'] = 0
+    spec = _MESH_ARRAYS.get(to_text(a[1]))
+    if spec is None:
+        return ''
+    field, per, kind = spec
+    ptr = getattr(m, field)
+    count = m.triangleCount * 3 if per == 0 else m.vertexCount * per
+    if ptr == ffi.NULL or count <= 0:
+        return ''
+    vals = ffi.unpack(ptr, count)
+    if kind == 'f':
+        out = ','.join('%.9g' % v for v in vals)
+    else:
+        out = ','.join(str(int(v)) for v in vals)
+    BYTES['len'] = len(out)
+    return out
+
+
+def xt3d_MeshFromArrays(*a):
+    """vertices, texcoords, normals, colors, indices (number lists; all but vertices may be "") -> a mesh, 0 if bad"""
+    a = _pad(a, 5)
+    if not ready():
+        return '0'
+    from ..values import to_text
+    vf, tf, nf, cf, xf = (_floats(to_text(x)) for x in a[:5])
+    nv = len(vf) // 3
+    ok = (nv >= 1 and len(vf) % 3 == 0 and len(tf) in (0, nv * 2) and len(nf) in (0, nv * 3)
+          and len(cf) in (0, nv * 4) and len(xf) % 3 == 0 and (not xf or nv <= 65535))
+    if ok and any(x < 0 or int(x) >= nv for x in xf):
+        ok = False
+    if not ok:
+        return '0'
+    mesh = ffi.new('Mesh *')
+    mesh.vertexCount = nv
+    mesh.triangleCount = len(xf) // 3 if xf else nv // 3
+
+    def floats(vals):
+        p = ffi.cast('float *', rl.MemAlloc(4 * len(vals)))
+        ffi.memmove(p, struct.pack('%df' % len(vals), *vals), 4 * len(vals))
+        return p
+    mesh.vertices = floats(vf)
+    if tf:
+        mesh.texcoords = floats(tf)
+    if nf:
+        mesh.normals = floats(nf)
+    if cf:
+        p = ffi.cast('unsigned char *', rl.MemAlloc(len(cf)))
+        ffi.memmove(p, bytes(0 if c <= 0 else 255 if c >= 255 else int(c) for c in cf), len(cf))
+        mesh.colors = p
+    if xf:
+        p = ffi.cast('unsigned short *', rl.MemAlloc(2 * len(xf)))
+        ffi.memmove(p, struct.pack('%dH' % len(xf), *(int(x) for x in xf)), 2 * len(xf))
+        mesh.indices = p
+    rl.UploadMesh(mesh, False)
+    return str(T_Mesh.new(mesh[0]))
+
+def xt3d_GetRayCollisionMeshTriangle(*a):
+    """ray (6), mesh, transform m0..m15 -> hit,distance,px,py,pz,nx,ny,nz,triangle (0-based, -1 for none)"""
+    a = _pad(a, 23)
+    ray = ((F(a[0]), F(a[1]), F(a[2])), (F(a[3]), F(a[4]), F(a[5])))
+    m = T_Mesh.get(I(a[6]))
+    t = [F(x) for x in a[7:23]]
+    best, tri = None, -1
+    if m.vertices != ffi.NULL and m.vertexCount > 0:
+        vs = ffi.unpack(m.vertices, m.vertexCount * 3)
+        ix = ffi.unpack(m.indices, m.triangleCount * 3) if m.indices != ffi.NULL else None
+
+        def tr(k):   # raymath's Vector3Transform
+            x, y, z = vs[k * 3], vs[k * 3 + 1], vs[k * 3 + 2]
+            return (t[0] * x + t[4] * y + t[8] * z + t[12], t[1] * x + t[5] * y + t[9] * z + t[13],
+                    t[2] * x + t[6] * y + t[10] * z + t[14])
+        for i in range(m.triangleCount):
+            ka, kb, kc = (ix[i * 3], ix[i * 3 + 1], ix[i * 3 + 2]) if ix else (i * 3, i * 3 + 1, i * 3 + 2)
+            if max(ka, kb, kc) >= m.vertexCount:
+                continue
+            h = rl.GetRayCollisionTriangle(ray, tr(ka), tr(kb), tr(kc))
+            if h.hit and (best is None or best.distance > h.distance):
+                best, tri = h, i
+    if best is None:
+        return '0,0,0,0,0,0,0,0,-1'
+    return '%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%d' % (best.hit, best.distance, best.point.x, best.point.y,
+                                                         best.point.z, best.normal.x, best.normal.y, best.normal.z, tri)
+
+
+
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}
