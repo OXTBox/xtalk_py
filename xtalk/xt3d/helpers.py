@@ -327,7 +327,7 @@ def xt3d_rlVertexList(*a):
     return ''
 
 
-# ---- rlgl round 3 (x1-16, 1 Dec): framebuffers, texture slots, vertex buffers; the calls that take a data
+# ---- rlgl round 3 (x1-16, 30 Nov late night): framebuffers, texture slots, vertex buffers; the calls that take a data
 # pointer, and the GL ids inside raylib's structs (twins of xt3d_shim.c)
 def xt3d_rlLoadTexture(*a):
     """an empty GPU texture (no data); returns its GL id"""
@@ -396,7 +396,7 @@ def xt3d_RenderTextureGetDepth(*a):
 
 
 def xt3d_TextureFromId(*a):
-    """id, width, height, mipmaps, format -> a texture handle viewing that GL id (free the id with rlUnloadTexture)"""
+    """id, width, height, mipmaps, format -> a texture handle for that GL id (UnloadTexture on it deletes the GL texture)"""
     a = _pad(a, 5)
     t = ffi.new('Texture2D *')
     t.id, t.width, t.height, t.mipmaps, t.format = I(a[0]), I(a[1]), I(a[2]), I(a[3]), I(a[4])
