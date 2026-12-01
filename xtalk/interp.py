@@ -1291,6 +1291,14 @@ def f_chartonum(it, fr, c):
     c = _t(c)
     return str(ord(c[0])) if c else '0'
 
+# binary strings are text with one char a byte (chars 0-255), as the bridge's Data values come back
+def f_numtobyte(it, fr, n):
+    return chr(int(_n(n)) % 256)
+
+def f_bytetonum(it, fr, c):
+    c = _t(c)
+    return str(ord(c[0]) % 256) if c else '0'
+
 def f_trunc(it, fr, x):
     return numstr(math.trunc(_n(x)))
 
@@ -1503,6 +1511,7 @@ BUILTINS = {
     'offset': f_offset, 'itemoffset': _offset_chunk('item'), 'lineoffset': _offset_chunk('line'),
     'wordoffset': _offset_chunk('word'),
     'random': f_random, 'numtochar': f_numtochar, 'chartonum': f_chartonum,
+    'numtobyte': f_numtobyte, 'bytetonum': f_bytetonum,
     'keys': f_keys, 'the number of elements': lambda it, fr, a: str(len(a)) if isinstance(a, dict) else '0',
     'param': f_param, 'paramcount': lambda it, fr: str(len(fr.args)), 'value': f_value,
     'base64encode': lambda it, fr, x: base64.b64encode(_t(x).encode('utf-8')).decode(),
