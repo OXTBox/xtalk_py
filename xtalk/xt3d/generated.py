@@ -3590,6 +3590,20 @@ def xt3d_rlDisableBackfaceCulling(*a):
     rl.rlDisableBackfaceCulling()
     return ''
 
+def xt3d_rlEnablePointMode(*a):
+    """void rlEnablePointMode(void)"""
+    if not ready():
+        return ''
+    rl.rlEnablePointMode()
+    return ''
+
+def xt3d_rlDisablePointMode(*a):
+    """void rlDisablePointMode(void)"""
+    if not ready():
+        return ''
+    rl.rlDisablePointMode()
+    return ''
+
 def xt3d_rlClearColor(*a):
     """void rlClearColor(unsigned char r, unsigned char g, unsigned char b, unsigned char a)"""
     a = a + ('',) * (4 - len(a))
@@ -3603,6 +3617,22 @@ def xt3d_rlClearScreenBuffers(*a):
     if not ready():
         return ''
     rl.rlClearScreenBuffers()
+    return ''
+
+def xt3d_rlSetBlendMode(*a):
+    """void rlSetBlendMode(int mode)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlSetBlendMode(I(a[0]))
+    return ''
+
+def xt3d_rlSetBlendFactors(*a):
+    """void rlSetBlendFactors(int glSrcFactor, int glDstFactor, int glEquation)"""
+    a = a + ('',) * (3 - len(a))
+    if not ready():
+        return ''
+    rl.rlSetBlendFactors(I(a[0]), I(a[1]), I(a[2]))
     return ''
 
 def xt3d_rlSetBlendFactorsSeparate(*a):
@@ -4297,8 +4327,12 @@ FUNCS = {
     'xt3d_rldisabledepthmask': xt3d_rlDisableDepthMask,
     'xt3d_rlenablebackfaceculling': xt3d_rlEnableBackfaceCulling,
     'xt3d_rldisablebackfaceculling': xt3d_rlDisableBackfaceCulling,
+    'xt3d_rlenablepointmode': xt3d_rlEnablePointMode,
+    'xt3d_rldisablepointmode': xt3d_rlDisablePointMode,
     'xt3d_rlclearcolor': xt3d_rlClearColor,
     'xt3d_rlclearscreenbuffers': xt3d_rlClearScreenBuffers,
+    'xt3d_rlsetblendmode': xt3d_rlSetBlendMode,
+    'xt3d_rlsetblendfactors': xt3d_rlSetBlendFactors,
     'xt3d_rlsetblendfactorsseparate': xt3d_rlSetBlendFactorsSeparate,
     'xt3d_rlgetframebufferwidth': xt3d_rlGetFramebufferWidth,
     'xt3d_rlgetframebufferheight': xt3d_rlGetFramebufferHeight,
