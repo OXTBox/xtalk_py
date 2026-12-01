@@ -9,7 +9,7 @@ tests/test_xt3d.py checks them against the real bridge. Not the same yet:
 """
 import os, re, struct
 from . import rl, ffi, ready, CLOSED, numstr, I, F, B, C, S, P, PW, R, W, MX, XtError   # noqa: F401
-from .tables import TABLES, T_Image, T_Texture, T_RenderTexture, T_Mesh, T_Shader, T_Material, T_Model, \
+from .tables import TABLES, T_Image, T_Texture, T_RenderTexture, T_Font, T_Mesh, T_Shader, T_Material, T_Model, \
     T_ModelAnimation, T_Camera3D, T_Camera2D
 
 VERSION = '0.1.0'
@@ -262,6 +262,46 @@ def xt3d_SetShaderValueInt(*a):
     v = ffi.new('int *', I(a[2]))
     rl.SetShaderValue(T_Shader.get(I(a[0]))[0], I(a[1]), v, rl.SHADER_UNIFORM_INT)
     return ''
+
+
+def xt3d_SetShaderValueV(*a):
+    """a uniform array from a number list; uniformType = raylib's ShaderUniformDataType (0..12)"""
+    a = _pad(a, 4)
+    if not ready():
+        return ''
+    kind = I(a[2])
+    if kind < 0 or kind > 12:
+        return ''
+    comps = 1 if kind == 12 else kind % 4 + 1
+    from ..values import to_text
+    f = _floats(to_text(a[3]))
+    count = len(f) // comps
+    if count > 0:
+        f = f[:count * comps]
+        v = ffi.new('float[]', f) if kind <= 3 else ffi.new('int[]', [int(x) for x in f])
+        rl.SetShaderValueV(T_Shader.get(I(a[0]))[0], I(a[1]), v, kind, count)
+    return ''
+
+
+def xt3d_ShaderSetLocation(*a):
+    """shader.locs[locIndex] = location; the default shader (shared by all drawing) is left alone"""
+    a = _pad(a, 3)
+    if not ready():
+        return ''
+    s = T_Shader.get(I(a[0]))
+    k = I(a[1])
+    if s.locs == ffi.NULL or k < 0 or k >= 32:
+        return ''
+    if s.locs == rl.rlGetShaderLocsDefault():
+        return ''
+    s.locs[k] = I(a[2])
+    return ''
+
+
+# ---- font fields
+def xt3d_FontInfo(*a):
+    f = T_Font.get(I(_pad(a, 1)[0]))
+    return '%d,%d,%d' % (f.baseSize, f.glyphCount, f.glyphPadding)
 
 
 # ---- picking
