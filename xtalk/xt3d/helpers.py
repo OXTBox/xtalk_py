@@ -800,18 +800,18 @@ def xt3d_UpdateTextureRec(*a):
     return ''
 
 
-# LoadImageAnim images: (the table's struct pointer, data address, frames); the C keys on the handle's serial
-# number, here the pointer object itself plays that part (a reused slot holds a new one)
-ANIMS = []
+# LoadImageAnim images: the script's handle is a one-frame image (a copy of the first frame); every frame stays here,
+# kept while that handle lives (the C keys on the handle's serial number; here the table's struct pointer object
+# plays that part: a reused slot holds a new one). Stale entries are freed at the next LoadImageAnim / update.
+ANIMS = {}   # handle -> (struct pointer object, frames Image, count)
 
 
-def _frames(h, im):
-    if not T_Image.valid(h) or im.data == ffi.NULL:
-        return 1
-    for p, addr, n in ANIMS:
-        if p is im and addr == int(ffi.cast('uintptr_t', im.data)):
-            return n
-    return 1
+def _anim_sweep():
+    for h in list(ANIMS):
+        p, frames, n = ANIMS[h]
+        if not T_Image.valid(h) or T_Image.get(h) is not p:
+            rl.UnloadImage(frames)
+            del ANIMS[h]
 
 
 def xt3d_LoadImageAnim(*a):
@@ -820,9 +820,18 @@ def xt3d_LoadImageAnim(*a):
     if img.data == ffi.NULL:
         return '0,0'
     frames = max(1, n[0])
-    h = T_Image.new(img)
-    ANIMS.append((T_Image.get(h), int(ffi.cast('uintptr_t', img.data)), frames))
-    del ANIMS[:-64]
+    size = rl.GetPixelDataSize(img.width, img.height, img.format)
+    first = rl.MemAlloc(size) if size > 0 else ffi.NULL
+    if first == ffi.NULL:
+        rl.UnloadImage(img)
+        return '0,0'
+    ffi.memmove(first, img.data, size)
+    h = T_Image.new({'data': first, 'width': img.width, 'height': img.height, 'mipmaps': 1, 'format': img.format})
+    _anim_sweep()
+    if len(ANIMS) >= 64:                  # the oldest gives its frames up (it stays a one-frame image)
+        old = next(iter(ANIMS))
+        rl.UnloadImage(ANIMS.pop(old)[1])
+    ANIMS[h] = (T_Image.get(h), img, frames)
     return '%d,%d' % (h, frames)
 
 
@@ -848,11 +857,17 @@ def xt3d_UpdateTextureFromImage(*a):
     if not ready():
         return ''
     t, h = T_Texture.get(I(a[0])), I(a[1])
-    im = T_Image.get(h)
     frame = I(a[2])
-    if not t.id or im.data == ffi.NULL or im.width != t.width or im.height != t.height:
+    if not t.id:
         return ''
-    if frame < 0 or frame >= _frames(h, im):
+    _anim_sweep()
+    if h in ANIMS:
+        im, count = ANIMS[h][1], ANIMS[h][2]
+    else:
+        im, count = T_Image.get(h)[0], 1
+    if im.data == ffi.NULL or im.width != t.width or im.height != t.height:
+        return ''
+    if frame < 0 or frame >= count:
         return ''
     size = rl.GetPixelDataSize(im.width, im.height, im.format)
     if size <= 0:
