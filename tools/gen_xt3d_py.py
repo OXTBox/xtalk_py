@@ -36,7 +36,7 @@ RES = {'Image': 'Image', 'Texture': 'Texture', 'Texture2D': 'Texture', 'TextureC
        'Shader': 'Shader', 'Material': 'Material', 'Model': 'Model', 'ModelAnimation': 'ModelAnimation',
        'Wave': 'Wave', 'Sound': 'Sound', 'Music': 'Music', 'AudioStream': 'AudioStream',
        'Camera3D': 'Camera3D', 'Camera': 'Camera3D', 'Camera2D': 'Camera2D'}
-SCALAR = {'int': 'i', 'unsigned int': 'u', 'float': 'f', 'double': 'f', 'bool': 'b', 'long': 'i'}
+SCALAR = {'int': 'i', 'unsigned int': 'u', 'unsigned char': 'i', 'float': 'f', 'double': 'f', 'bool': 'b', 'long': 'i'}
 CONV = {'i': 'I', 'u': 'U', 'f': 'F', 'b': 'B'}     # text -> Python, defined in xtalk/xt3d/__init__.py
 
 

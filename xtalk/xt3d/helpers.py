@@ -298,6 +298,35 @@ def xt3d_ShaderSetLocation(*a):
     return ''
 
 
+# ---- rlgl immediate mode: the two calls LCB cannot pass as raylib has them
+def xt3d_rlMultMatrixf(*a):
+    """16 numbers m0..m15 in raylib's field order (rlgl reads matf[k] as mk)"""
+    a = _pad(a, 16)
+    if not ready():
+        return ''
+    rl.rlMultMatrixf(ffi.new('float[16]', [F(x) for x in a[:16]]))
+    return ''
+
+
+def xt3d_rlVertexList(*a):
+    """rlVertex2f / rlVertex3f for every 2 / 3 numbers of a list (between rlBegin and rlEnd)"""
+    a = _pad(a, 2)
+    if not ready():
+        return ''
+    dims = I(a[0])
+    if dims not in (2, 3):
+        return ''
+    from ..values import to_text
+    f = _floats(to_text(a[1]))
+    if dims == 2:
+        for i in range(len(f) // 2):
+            rl.rlVertex2f(f[2 * i], f[2 * i + 1])
+    else:
+        for i in range(len(f) // 3):
+            rl.rlVertex3f(f[3 * i], f[3 * i + 1], f[3 * i + 2])
+    return ''
+
+
 # ---- font fields
 def xt3d_FontInfo(*a):
     f = T_Font.get(I(_pad(a, 1)[0]))
