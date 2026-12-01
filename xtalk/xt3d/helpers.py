@@ -718,6 +718,175 @@ def xt3d_SetTraceLogFile(*a):
     return 'true'
 
 
+# ---- pixels in and out (round 5 of x1-16). Bytes are a binary string in a script (one char a byte, as
+# LiveCode's Data reaches a script); the C side takes them as pointer + length, copies or uploads at once.
+BYTES = {'len': 0}
+
+
+def _bytes(x):
+    from ..values import to_text
+    return to_text(x).encode('latin-1', 'replace')
+
+
+def xt3d_BytesLength(*a):
+    return str(BYTES['len'])
+
+
+def xt3d_LoadImageColors(*a):
+    """image -> r,g,b,a bytes, 4 a pixel, top row first (the LCB handler's Data)"""
+    im = T_Image.get(I(_pad(a, 1)[0]))
+    BYTES['len'] = 0
+    if im.data == ffi.NULL or im.width <= 0 or im.height <= 0:
+        return ''
+    c = rl.LoadImageColors(im[0])
+    if c == ffi.NULL:
+        return ''
+    n = im.width * im.height * 4
+    out = bytes(ffi.buffer(c, n))
+    rl.UnloadImageColors(c)
+    BYTES['len'] = n
+    return out.decode('latin-1')
+
+
+def xt3d_ImageFromBytes(*a):
+    """width, height, format, bytes -> a new image (0 when too few bytes)"""
+    a = _pad(a, 4)
+    w, h, fmt = I(a[0]), I(a[1]), I(a[2])
+    if w <= 0 or h <= 0:
+        return '0'
+    size = rl.GetPixelDataSize(w, h, fmt)
+    data = _bytes(a[3])
+    if size <= 0 or len(data) < size:
+        return '0'
+    p = rl.MemAlloc(size)
+    if p == ffi.NULL:
+        return '0'
+    ffi.memmove(p, data[:size], size)
+    return str(T_Image.new({'data': p, 'width': w, 'height': h, 'mipmaps': 1, 'format': fmt}))
+
+
+def xt3d_UpdateTexture(*a):
+    a = _pad(a, 2)
+    if not ready():
+        return ''
+    t = T_Texture.get(I(a[0]))
+    if not t.id:
+        return ''
+    size = rl.GetPixelDataSize(t.width, t.height, t.format)
+    data = _bytes(a[1])
+    if size <= 0 or len(data) < size:
+        return ''
+    rl.UpdateTexture(t[0], ffi.from_buffer(data))
+    return ''
+
+
+def _inside(t, x, y, w, h):
+    return w > 0 and h > 0 and x >= 0 and y >= 0 and x + w <= t.width and y + h <= t.height
+
+
+def xt3d_UpdateTextureRec(*a):
+    a = _pad(a, 6)
+    if not ready():
+        return ''
+    t = T_Texture.get(I(a[0]))
+    x, y, w, h = I(a[1]), I(a[2]), I(a[3]), I(a[4])
+    if not t.id or not _inside(t, x, y, w, h):
+        return ''
+    size = rl.GetPixelDataSize(w, h, t.format)
+    data = _bytes(a[5])
+    if size <= 0 or len(data) < size:
+        return ''
+    rl.UpdateTextureRec(t[0], (x, y, w, h), ffi.from_buffer(data))
+    return ''
+
+
+# LoadImageAnim images: (the table's struct pointer, data address, frames); the C keys on the handle's serial
+# number, here the pointer object itself plays that part (a reused slot holds a new one)
+ANIMS = []
+
+
+def _frames(h, im):
+    if not T_Image.valid(h) or im.data == ffi.NULL:
+        return 1
+    for p, addr, n in ANIMS:
+        if p is im and addr == int(ffi.cast('uintptr_t', im.data)):
+            return n
+    return 1
+
+
+def xt3d_LoadImageAnim(*a):
+    n = ffi.new('int *')
+    img = rl.LoadImageAnim(P(_pad(a, 1)[0]), n)
+    if img.data == ffi.NULL:
+        return '0,0'
+    frames = max(1, n[0])
+    h = T_Image.new(img)
+    ANIMS.append((T_Image.get(h), int(ffi.cast('uintptr_t', img.data)), frames))
+    del ANIMS[:-64]
+    return '%d,%d' % (h, frames)
+
+
+def _upload(t, x, y, w, h, fmt, src):
+    """src: a cdata pointer to an image's pixels in format fmt"""
+    if fmt == t.format:
+        rl.UpdateTextureRec(t[0], (x, y, w, h), src)
+        return
+    size = rl.GetPixelDataSize(w, h, fmt)
+    p = rl.MemAlloc(size)
+    if p == ffi.NULL:
+        return
+    ffi.memmove(p, src, size)
+    tmp = ffi.new('Image *', {'data': p, 'width': w, 'height': h, 'mipmaps': 1, 'format': fmt})
+    rl.ImageFormat(tmp, t.format)
+    if tmp.format == t.format and tmp.data != ffi.NULL:
+        rl.UpdateTextureRec(t[0], (x, y, w, h), tmp.data)
+    rl.UnloadImage(tmp[0])
+
+
+def xt3d_UpdateTextureFromImage(*a):
+    a = _pad(a, 3)
+    if not ready():
+        return ''
+    t, h = T_Texture.get(I(a[0])), I(a[1])
+    im = T_Image.get(h)
+    frame = I(a[2])
+    if not t.id or im.data == ffi.NULL or im.width != t.width or im.height != t.height:
+        return ''
+    if frame < 0 or frame >= _frames(h, im):
+        return ''
+    size = rl.GetPixelDataSize(im.width, im.height, im.format)
+    if size <= 0:
+        return ''
+    _upload(t, 0, 0, im.width, im.height, im.format, ffi.cast('unsigned char *', im.data) + frame * size)
+    return ''
+
+
+def xt3d_UpdateTextureRecFromImage(*a):
+    a = _pad(a, 4)
+    if not ready():
+        return ''
+    t, x, y = T_Texture.get(I(a[0])), I(a[1]), I(a[2])
+    im = T_Image.get(I(a[3]))
+    if not t.id or im.data == ffi.NULL or not _inside(t, x, y, im.width, im.height):
+        return ''
+    if rl.GetPixelDataSize(im.width, im.height, im.format) <= 0:
+        return ''
+    _upload(t, x, y, im.width, im.height, im.format, ffi.cast('unsigned char *', im.data))
+    return ''
+
+
+def xt3d_ImageKernelConvolution(*a):
+    a = _pad(a, 2)
+    im = T_Image.get(I(a[0]))
+    if im.data == ffi.NULL:
+        return ''
+    from ..values import to_text
+    k = _floats(to_text(a[1]))
+    if k:
+        rl.ImageKernelConvolution(im, ffi.new('float[]', k), len(k))
+    return ''
+
+
 def xt3d_ResultLength(*a):
     return '0'              # no result buffer here: text results come back whole
 
