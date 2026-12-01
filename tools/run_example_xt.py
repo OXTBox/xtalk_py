@@ -10,6 +10,8 @@ EXAMPLE: a path to a .livecodescript, or a name (core_basic_window) found under 
 --mouse: X,Y:F the mouse moves to X,Y at frame F; X,Y:F:left (or F-T:left, :right) holds that button
          from frame F (to frame T).
 --type:  TEXT:FRAME typed at that frame, read one character a call by GetCharPressed (no commas in TEXT).
+--drop:  PATH:FRAME a file dropped on the window at that frame (IsFileDropped true until LoadDroppedFiles reads it);
+         give --drop again for more; the same FRAME twice = several files in one drop. A Windows path C:/... works.
 --all:   every example under examples_xt, one line each (frames, errors) and a picture at the last frame.
 --browser: the Examples browser itself in the Python engine, a window at 200,32 (tools/open_stack.py; its hidden
          --snap mode is sandboxed and cannot read the plan beside the stack: it shows 0 of 0).
@@ -73,7 +75,7 @@ def make_harvest(src, folder):
     return name
 
 
-def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=(), typed=()):
+def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=(), typed=(), drops=()):
     """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size)"""
     from xtalk.interp import Interp
     from xtalk import interp
@@ -174,6 +176,21 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
             queue[:] = [ord(c) for text, f in typed if f == state['frame'] for c in text]
         return str(queue.pop(0)) if queue else '0'
     E['xt3d_getcharpressed'] = char_pressed
+    pending = []                               # dropped files waiting for LoadDroppedFiles
+
+    def file_dropped(*a):
+        pending.extend(d for d in drops if d[1] == state['frame'] and d not in pending)
+        return 'true' if pending else 'false'
+
+    def dropped_files(*a):
+        file_dropped()
+        out = '\n'.join(p for p, f in pending)
+        drops[:] = [d for d in drops if d not in pending]
+        pending[:] = []
+        return out
+    drops = list(drops)
+    E['xt3d_isfiledropped'] = file_dropped
+    E['xt3d_loaddroppedfiles'] = dropped_files
     E['xt3d_disablecursor'] = E['xt3d_enablecursor'] = lambda *a: ''   # no pointer grab in a hidden check: a
     # grabbed pointer in a hidden window gives raylib's own camera (UpdateCamera) a wild mouse movement
     real_audio = E['xt3d_initaudiodevice']
@@ -340,6 +357,7 @@ def main(argv):
     ap.add_argument('--keys', default='')
     ap.add_argument('--mouse', action='append')
     ap.add_argument('--type', default='', help="TEXT:FRAME,... characters typed that frame (GetCharPressed)")
+    ap.add_argument('--drop', action='append', default=[], help="PATH:FRAME a file dropped at that frame")
     ap.add_argument('--wheel', default='', help="STEPS:FRAME,... e.g. '-3:10,2:20' (the mouse wheel that frame)")
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--play', action='store_true', help='a shown window with real keys and mouse (tools/play_example_xt.sh)')
@@ -365,7 +383,7 @@ def main(argv):
     wheel = [(float(x.split(':')[0]), int(x.split(':')[1])) for x in a.wheel.split(',') if ':' in x]
     typed = [(x.rsplit(':', 1)[0], int(x.rsplit(':', 1)[1])) for x in a.type.split(',') if ':' in x]
     r = run(find(a.example), a.frames, snaps, a.out, parse_keys(a.keys), parse_mouse(a.mouse), wheel=wheel,
-            typed=typed)
+            typed=typed, drops=[(d.rsplit(':', 1)[0], int(d.rsplit(':', 1)[1])) for d in a.drop])
     return 1 if r['errors'] else 0
 
 
