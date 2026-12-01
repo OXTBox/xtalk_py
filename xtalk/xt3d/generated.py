@@ -3352,6 +3352,26 @@ def xt3d_rlScalef(*a):
     rl.rlScalef(F(a[0]), F(a[1]), F(a[2]))
     return ''
 
+def xt3d_rlViewport(*a):
+    """void rlViewport(int x, int y, int width, int height)"""
+    a = a + ('',) * (4 - len(a))
+    if not ready():
+        return ''
+    rl.rlViewport(I(a[0]), I(a[1]), I(a[2]), I(a[3]))
+    return ''
+
+def xt3d_rlGetCullDistanceNear(*a):
+    """double rlGetCullDistanceNear(void)"""
+    if not ready():
+        return '0'
+    return numstr(rl.rlGetCullDistanceNear())
+
+def xt3d_rlGetCullDistanceFar(*a):
+    """double rlGetCullDistanceFar(void)"""
+    if not ready():
+        return '0'
+    return numstr(rl.rlGetCullDistanceFar())
+
 def xt3d_rlBegin(*a):
     """void rlBegin(int mode)"""
     a = a + ('',) * (1 - len(a))
@@ -3415,6 +3435,119 @@ def xt3d_rlColor4f(*a):
     rl.rlColor4f(F(a[0]), F(a[1]), F(a[2]), F(a[3]))
     return ''
 
+def xt3d_rlEnableVertexArray(*a):
+    """bool rlEnableVertexArray(unsigned int vaoId)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return 'false'
+    return 'true' if rl.rlEnableVertexArray(U(a[0])) else 'false'
+
+def xt3d_rlDisableVertexArray(*a):
+    """void rlDisableVertexArray(void)"""
+    if not ready():
+        return ''
+    rl.rlDisableVertexArray()
+    return ''
+
+def xt3d_rlEnableVertexAttribute(*a):
+    """void rlEnableVertexAttribute(unsigned int index)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlEnableVertexAttribute(U(a[0]))
+    return ''
+
+def xt3d_rlActiveTextureSlot(*a):
+    """void rlActiveTextureSlot(int slot)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlActiveTextureSlot(I(a[0]))
+    return ''
+
+def xt3d_rlEnableTexture(*a):
+    """void rlEnableTexture(unsigned int id)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlEnableTexture(U(a[0]))
+    return ''
+
+def xt3d_rlDisableTexture(*a):
+    """void rlDisableTexture(void)"""
+    if not ready():
+        return ''
+    rl.rlDisableTexture()
+    return ''
+
+def xt3d_rlEnableShader(*a):
+    """void rlEnableShader(unsigned int id)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlEnableShader(U(a[0]))
+    return ''
+
+def xt3d_rlDisableShader(*a):
+    """void rlDisableShader(void)"""
+    if not ready():
+        return ''
+    rl.rlDisableShader()
+    return ''
+
+def xt3d_rlEnableFramebuffer(*a):
+    """void rlEnableFramebuffer(unsigned int id)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlEnableFramebuffer(U(a[0]))
+    return ''
+
+def xt3d_rlDisableFramebuffer(*a):
+    """void rlDisableFramebuffer(void)"""
+    if not ready():
+        return ''
+    rl.rlDisableFramebuffer()
+    return ''
+
+def xt3d_rlActiveDrawBuffers(*a):
+    """void rlActiveDrawBuffers(int count)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlActiveDrawBuffers(I(a[0]))
+    return ''
+
+def xt3d_rlBlitFramebuffer(*a):
+    """void rlBlitFramebuffer(int srcX, int srcY, int srcWidth, int srcHeight, int dstX, int dstY, int dstWidth, int dstHeight, int bufferMask)"""
+    a = a + ('',) * (9 - len(a))
+    if not ready():
+        return ''
+    rl.rlBlitFramebuffer(I(a[0]), I(a[1]), I(a[2]), I(a[3]), I(a[4]), I(a[5]), I(a[6]), I(a[7]), I(a[8]))
+    return ''
+
+def xt3d_rlBindFramebuffer(*a):
+    """void rlBindFramebuffer(unsigned int target, unsigned int framebuffer)"""
+    a = a + ('',) * (2 - len(a))
+    if not ready():
+        return ''
+    rl.rlBindFramebuffer(U(a[0]), U(a[1]))
+    return ''
+
+def xt3d_rlEnableColorBlend(*a):
+    """void rlEnableColorBlend(void)"""
+    if not ready():
+        return ''
+    rl.rlEnableColorBlend()
+    return ''
+
+def xt3d_rlDisableColorBlend(*a):
+    """void rlDisableColorBlend(void)"""
+    if not ready():
+        return ''
+    rl.rlDisableColorBlend()
+    return ''
+
 def xt3d_rlEnableDepthTest(*a):
     """void rlEnableDepthTest(void)"""
     if not ready():
@@ -3427,6 +3560,20 @@ def xt3d_rlDisableDepthTest(*a):
     if not ready():
         return ''
     rl.rlDisableDepthTest()
+    return ''
+
+def xt3d_rlEnableDepthMask(*a):
+    """void rlEnableDepthMask(void)"""
+    if not ready():
+        return ''
+    rl.rlEnableDepthMask()
+    return ''
+
+def xt3d_rlDisableDepthMask(*a):
+    """void rlDisableDepthMask(void)"""
+    if not ready():
+        return ''
+    rl.rlDisableDepthMask()
     return ''
 
 def xt3d_rlEnableBackfaceCulling(*a):
@@ -3443,6 +3590,21 @@ def xt3d_rlDisableBackfaceCulling(*a):
     rl.rlDisableBackfaceCulling()
     return ''
 
+def xt3d_rlClearColor(*a):
+    """void rlClearColor(unsigned char r, unsigned char g, unsigned char b, unsigned char a)"""
+    a = a + ('',) * (4 - len(a))
+    if not ready():
+        return ''
+    rl.rlClearColor(I(a[0]), I(a[1]), I(a[2]), I(a[3]))
+    return ''
+
+def xt3d_rlClearScreenBuffers(*a):
+    """void rlClearScreenBuffers(void)"""
+    if not ready():
+        return ''
+    rl.rlClearScreenBuffers()
+    return ''
+
 def xt3d_rlSetBlendFactorsSeparate(*a):
     """void rlSetBlendFactorsSeparate(int glSrcRGB, int glDstRGB, int glSrcAlpha, int glDstAlpha, int glEqRGB, int glEqAlpha)"""
     a = a + ('',) * (6 - len(a))
@@ -3450,6 +3612,18 @@ def xt3d_rlSetBlendFactorsSeparate(*a):
         return ''
     rl.rlSetBlendFactorsSeparate(I(a[0]), I(a[1]), I(a[2]), I(a[3]), I(a[4]), I(a[5]))
     return ''
+
+def xt3d_rlGetFramebufferWidth(*a):
+    """int rlGetFramebufferWidth(void)"""
+    if not ready():
+        return '0'
+    return W(rl.rlGetFramebufferWidth())
+
+def xt3d_rlGetFramebufferHeight(*a):
+    """int rlGetFramebufferHeight(void)"""
+    if not ready():
+        return '0'
+    return W(rl.rlGetFramebufferHeight())
 
 def xt3d_rlGetShaderIdDefault(*a):
     """unsigned int rlGetShaderIdDefault(void)"""
@@ -3479,12 +3653,115 @@ def xt3d_rlSetTexture(*a):
     rl.rlSetTexture(U(a[0]))
     return ''
 
+def xt3d_rlSetVertexAttribute(*a):
+    """void rlSetVertexAttribute(unsigned int index, int compSize, int type, bool normalized, int stride, int offset)"""
+    a = a + ('',) * (6 - len(a))
+    if not ready():
+        return ''
+    rl.rlSetVertexAttribute(U(a[0]), I(a[1]), I(a[2]), B(a[3]), I(a[4]), I(a[5]))
+    return ''
+
+def xt3d_rlLoadTextureDepth(*a):
+    """unsigned int rlLoadTextureDepth(int width, int height, bool useRenderBuffer)"""
+    a = a + ('',) * (3 - len(a))
+    if not ready():
+        return '0'
+    return str(int(rl.rlLoadTextureDepth(I(a[0]), I(a[1]), B(a[2]))))
+
+def xt3d_rlUnloadTexture(*a):
+    """void rlUnloadTexture(unsigned int id)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlUnloadTexture(U(a[0]))
+    return ''
+
+def xt3d_rlLoadFramebuffer(*a):
+    """unsigned int rlLoadFramebuffer(void)"""
+    if not ready():
+        return '0'
+    return str(int(rl.rlLoadFramebuffer()))
+
+def xt3d_rlFramebufferAttach(*a):
+    """void rlFramebufferAttach(unsigned int id, unsigned int texId, int attachType, int texType, int mipLevel)"""
+    a = a + ('',) * (5 - len(a))
+    if not ready():
+        return ''
+    rl.rlFramebufferAttach(U(a[0]), U(a[1]), I(a[2]), I(a[3]), I(a[4]))
+    return ''
+
+def xt3d_rlFramebufferComplete(*a):
+    """bool rlFramebufferComplete(unsigned int id)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return 'false'
+    return 'true' if rl.rlFramebufferComplete(U(a[0])) else 'false'
+
+def xt3d_rlUnloadFramebuffer(*a):
+    """void rlUnloadFramebuffer(unsigned int id)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlUnloadFramebuffer(U(a[0]))
+    return ''
+
+def xt3d_rlGetLocationUniform(*a):
+    """int rlGetLocationUniform(unsigned int id, const char * uniformName)"""
+    a = a + ('',) * (2 - len(a))
+    if not ready():
+        return '0'
+    return W(rl.rlGetLocationUniform(U(a[0]), S(a[1])))
+
+def xt3d_rlSetUniformMatrix(*a):
+    """void rlSetUniformMatrix(int locIndex, Matrix mat)"""
+    a = a + ('',) * (17 - len(a))
+    if not ready():
+        return ''
+    rl.rlSetUniformMatrix(I(a[0]), MX(F(a[1]), F(a[2]), F(a[3]), F(a[4]), F(a[5]), F(a[6]), F(a[7]), F(a[8]), F(a[9]), F(a[10]), F(a[11]), F(a[12]), F(a[13]), F(a[14]), F(a[15]), F(a[16])))
+    return ''
+
+def xt3d_rlSetUniformSampler(*a):
+    """void rlSetUniformSampler(int locIndex, unsigned int textureId)"""
+    a = a + ('',) * (2 - len(a))
+    if not ready():
+        return ''
+    rl.rlSetUniformSampler(I(a[0]), U(a[1]))
+    return ''
+
+def xt3d_rlGetMatrixModelview(*a):
+    """Matrix rlGetMatrixModelview(void)"""
+    if not ready():
+        return ''
+    r = rl.rlGetMatrixModelview()
+    return '%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g' % (r.m0, r.m1, r.m2, r.m3, r.m4, r.m5, r.m6, r.m7, r.m8, r.m9, r.m10, r.m11, r.m12, r.m13, r.m14, r.m15)
+
+def xt3d_rlGetMatrixProjection(*a):
+    """Matrix rlGetMatrixProjection(void)"""
+    if not ready():
+        return ''
+    r = rl.rlGetMatrixProjection()
+    return '%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g' % (r.m0, r.m1, r.m2, r.m3, r.m4, r.m5, r.m6, r.m7, r.m8, r.m9, r.m10, r.m11, r.m12, r.m13, r.m14, r.m15)
+
 def xt3d_rlSetMatrixProjection(*a):
     """void rlSetMatrixProjection(Matrix proj)"""
     a = a + ('',) * (16 - len(a))
     if not ready():
         return ''
     rl.rlSetMatrixProjection(MX(F(a[0]), F(a[1]), F(a[2]), F(a[3]), F(a[4]), F(a[5]), F(a[6]), F(a[7]), F(a[8]), F(a[9]), F(a[10]), F(a[11]), F(a[12]), F(a[13]), F(a[14]), F(a[15])))
+    return ''
+
+def xt3d_rlLoadDrawCube(*a):
+    """void rlLoadDrawCube(void)"""
+    if not ready():
+        return ''
+    rl.rlLoadDrawCube()
+    return ''
+
+def xt3d_rlLoadDrawQuad(*a):
+    """void rlLoadDrawQuad(void)"""
+    if not ready():
+        return ''
+    rl.rlLoadDrawQuad()
     return ''
 
 FUNCS = {
@@ -3988,6 +4265,9 @@ FUNCS = {
     'xt3d_rltranslatef': xt3d_rlTranslatef,
     'xt3d_rlrotatef': xt3d_rlRotatef,
     'xt3d_rlscalef': xt3d_rlScalef,
+    'xt3d_rlviewport': xt3d_rlViewport,
+    'xt3d_rlgetculldistancenear': xt3d_rlGetCullDistanceNear,
+    'xt3d_rlgetculldistancefar': xt3d_rlGetCullDistanceFar,
     'xt3d_rlbegin': xt3d_rlBegin,
     'xt3d_rlend': xt3d_rlEnd,
     'xt3d_rlvertex2f': xt3d_rlVertex2f,
@@ -3996,14 +4276,49 @@ FUNCS = {
     'xt3d_rlnormal3f': xt3d_rlNormal3f,
     'xt3d_rlcolor4ub': xt3d_rlColor4ub,
     'xt3d_rlcolor4f': xt3d_rlColor4f,
+    'xt3d_rlenablevertexarray': xt3d_rlEnableVertexArray,
+    'xt3d_rldisablevertexarray': xt3d_rlDisableVertexArray,
+    'xt3d_rlenablevertexattribute': xt3d_rlEnableVertexAttribute,
+    'xt3d_rlactivetextureslot': xt3d_rlActiveTextureSlot,
+    'xt3d_rlenabletexture': xt3d_rlEnableTexture,
+    'xt3d_rldisabletexture': xt3d_rlDisableTexture,
+    'xt3d_rlenableshader': xt3d_rlEnableShader,
+    'xt3d_rldisableshader': xt3d_rlDisableShader,
+    'xt3d_rlenableframebuffer': xt3d_rlEnableFramebuffer,
+    'xt3d_rldisableframebuffer': xt3d_rlDisableFramebuffer,
+    'xt3d_rlactivedrawbuffers': xt3d_rlActiveDrawBuffers,
+    'xt3d_rlblitframebuffer': xt3d_rlBlitFramebuffer,
+    'xt3d_rlbindframebuffer': xt3d_rlBindFramebuffer,
+    'xt3d_rlenablecolorblend': xt3d_rlEnableColorBlend,
+    'xt3d_rldisablecolorblend': xt3d_rlDisableColorBlend,
     'xt3d_rlenabledepthtest': xt3d_rlEnableDepthTest,
     'xt3d_rldisabledepthtest': xt3d_rlDisableDepthTest,
+    'xt3d_rlenabledepthmask': xt3d_rlEnableDepthMask,
+    'xt3d_rldisabledepthmask': xt3d_rlDisableDepthMask,
     'xt3d_rlenablebackfaceculling': xt3d_rlEnableBackfaceCulling,
     'xt3d_rldisablebackfaceculling': xt3d_rlDisableBackfaceCulling,
+    'xt3d_rlclearcolor': xt3d_rlClearColor,
+    'xt3d_rlclearscreenbuffers': xt3d_rlClearScreenBuffers,
     'xt3d_rlsetblendfactorsseparate': xt3d_rlSetBlendFactorsSeparate,
+    'xt3d_rlgetframebufferwidth': xt3d_rlGetFramebufferWidth,
+    'xt3d_rlgetframebufferheight': xt3d_rlGetFramebufferHeight,
     'xt3d_rlgetshaderiddefault': xt3d_rlGetShaderIdDefault,
     'xt3d_rldrawrenderbatchactive': xt3d_rlDrawRenderBatchActive,
     'xt3d_rlcheckrenderbatchlimit': xt3d_rlCheckRenderBatchLimit,
     'xt3d_rlsettexture': xt3d_rlSetTexture,
+    'xt3d_rlsetvertexattribute': xt3d_rlSetVertexAttribute,
+    'xt3d_rlloadtexturedepth': xt3d_rlLoadTextureDepth,
+    'xt3d_rlunloadtexture': xt3d_rlUnloadTexture,
+    'xt3d_rlloadframebuffer': xt3d_rlLoadFramebuffer,
+    'xt3d_rlframebufferattach': xt3d_rlFramebufferAttach,
+    'xt3d_rlframebuffercomplete': xt3d_rlFramebufferComplete,
+    'xt3d_rlunloadframebuffer': xt3d_rlUnloadFramebuffer,
+    'xt3d_rlgetlocationuniform': xt3d_rlGetLocationUniform,
+    'xt3d_rlsetuniformmatrix': xt3d_rlSetUniformMatrix,
+    'xt3d_rlsetuniformsampler': xt3d_rlSetUniformSampler,
+    'xt3d_rlgetmatrixmodelview': xt3d_rlGetMatrixModelview,
+    'xt3d_rlgetmatrixprojection': xt3d_rlGetMatrixProjection,
     'xt3d_rlsetmatrixprojection': xt3d_rlSetMatrixProjection,
+    'xt3d_rlloaddrawcube': xt3d_rlLoadDrawCube,
+    'xt3d_rlloaddrawquad': xt3d_rlLoadDrawQuad,
 }

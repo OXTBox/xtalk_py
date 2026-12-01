@@ -327,6 +327,97 @@ def xt3d_rlVertexList(*a):
     return ''
 
 
+# ---- rlgl round 3 (x1-16, 1 Dec): framebuffers, texture slots, vertex buffers; the calls that take a data
+# pointer, and the GL ids inside raylib's structs (twins of xt3d_shim.c)
+def xt3d_rlLoadTexture(*a):
+    """an empty GPU texture (no data); returns its GL id"""
+    a = _pad(a, 4)
+    if not ready():
+        return '0'
+    return str(rl.rlLoadTexture(ffi.NULL, I(a[0]), I(a[1]), I(a[2]), I(a[3])))
+
+
+def xt3d_rlLoadTextureCubemap(*a):
+    """an empty cubemap (6 faces of size x size); returns its GL id"""
+    a = _pad(a, 3)
+    if not ready():
+        return '0'
+    return str(rl.rlLoadTextureCubemap(ffi.NULL, I(a[0]), I(a[1]), I(a[2])))
+
+
+def xt3d_rlSetUniform(*a):
+    """locIndex, numbers, uniformType: a uniform of the enabled shader (count = numbers / components)"""
+    a = _pad(a, 3)
+    if not ready():
+        return ''
+    kind = I(a[2])
+    if kind < 0 or kind > 12:
+        return ''
+    comps = 1 if kind == 12 else kind % 4 + 1
+    from ..values import to_text
+    f = _floats(to_text(a[1]))
+    count = len(f) // comps
+    if count > 0:
+        f = f[:count * comps]
+        v = ffi.new('float[]', f) if kind <= 3 else ffi.new('int[]', [int(x) for x in f])
+        rl.rlSetUniform(I(a[0]), v, kind, count)
+    return ''
+
+
+def xt3d_rlLoadVertexBuffer(*a):
+    """a vertex buffer of floats from a number list; returns its GL id"""
+    a = _pad(a, 2)
+    if not ready():
+        return '0'
+    from ..values import to_text
+    f = _floats(to_text(a[0]))
+    if not f:
+        return '0'
+    return str(rl.rlLoadVertexBuffer(ffi.new('float[]', f), len(f) * 4, B(a[1])))
+
+
+def xt3d_ShaderGetId(*a):
+    return str(T_Shader.get(I(_pad(a, 1)[0])).id)
+
+
+def xt3d_RenderTextureFromIds(*a):
+    """fboId, colorId, depthId, width, height -> a render texture handle (UnloadRenderTexture frees all three)"""
+    a = _pad(a, 5)
+    w, h = I(a[3]), I(a[4])
+    t = ffi.new('RenderTexture2D *')
+    t.id = I(a[0])
+    t.texture.id, t.texture.width, t.texture.height, t.texture.mipmaps, t.texture.format = I(a[1]), w, h, 1, 7
+    t.depth.id, t.depth.width, t.depth.height, t.depth.mipmaps, t.depth.format = I(a[2]), w, h, 1, 19
+    return str(T_RenderTexture.new(t[0]))
+
+
+def xt3d_RenderTextureGetDepth(*a):
+    return str(T_Texture.new(T_RenderTexture.get(I(_pad(a, 1)[0])).depth))
+
+
+def xt3d_TextureFromId(*a):
+    """id, width, height, mipmaps, format -> a texture handle viewing that GL id (free the id with rlUnloadTexture)"""
+    a = _pad(a, 5)
+    t = ffi.new('Texture2D *')
+    t.id, t.width, t.height, t.mipmaps, t.format = I(a[0]), I(a[1]), I(a[2]), I(a[3]), I(a[4])
+    return str(T_Texture.new(t[0]))
+
+
+def xt3d_MeshGetVaoId(*a):
+    return str(T_Mesh.get(I(_pad(a, 1)[0])).vaoId)
+
+
+def xt3d_MeshSetVboId(*a):
+    """mesh.vboId[index] = id (0..6; 5 = texcoords2) so UnloadMesh frees that buffer"""
+    a = _pad(a, 3)
+    m = T_Mesh.get(I(a[0]))
+    k = I(a[1])
+    if m.vboId == ffi.NULL or k < 0 or k > 6:
+        return ''
+    m.vboId[k] = I(a[2])
+    return ''
+
+
 # ---- font fields
 def xt3d_FontInfo(*a):
     f = T_Font.get(I(_pad(a, 1)[0]))
