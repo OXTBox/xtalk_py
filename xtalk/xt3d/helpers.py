@@ -327,6 +327,19 @@ def xt3d_rlVertexList(*a):
     return ''
 
 
+def xt3d_rlTexturedVertexList(*a):
+    """rlTexCoord2f + rlVertex3f for every 5 numbers u,v,x,y,z of a list (between rlBegin and rlEnd)"""
+    a = _pad(a, 1)
+    if not ready():
+        return ''
+    from ..values import to_text
+    f = _floats(to_text(a[0]))
+    for i in range(len(f) // 5):
+        rl.rlTexCoord2f(f[5 * i], f[5 * i + 1])
+        rl.rlVertex3f(f[5 * i + 2], f[5 * i + 3], f[5 * i + 4])
+    return ''
+
+
 # ---- rlgl round 3 (x1-16, 30 Nov late night): framebuffers, texture slots, vertex buffers; the calls that take a data
 # pointer, and the GL ids inside raylib's structs (twins of xt3d_shim.c)
 def xt3d_rlLoadTexture(*a):
@@ -422,6 +435,83 @@ def xt3d_MeshSetVboId(*a):
 def xt3d_FontInfo(*a):
     f = T_Font.get(I(_pad(a, 1)[0]))
     return '%d,%d,%d' % (f.baseSize, f.glyphCount, f.glyphPadding)
+
+
+# ---- fonts with chosen characters (x1-16 round 4, 30 Nov late night; twins of xt3d_shim.c)
+def _ints(text):
+    f = _floats(text)
+    return [int(x) for x in f]
+
+
+def xt3d_LoadFontEx(*a):
+    """fileName, fontSize, codepoints (number list; "" = the default 95 characters)"""
+    a = _pad(a, 3)
+    if not ready():
+        return '0'
+    from ..values import to_text
+    cp = _ints(to_text(a[2]))
+    arr = ffi.new('int[]', cp) if cp else ffi.NULL
+    return str(T_Font.new(rl.LoadFontEx(P(a[0]), I(a[1]), arr, len(cp))))
+
+
+def xt3d_LoadCodepoints(*a):
+    """every codepoint of a UTF-8 text (bytes as LiveCode passes them) as a number list, cut at 8191 characters"""
+    a = _pad(a, 1)
+    n = ffi.new('int *')
+    p = rl.LoadCodepoints(S(a[0]), n)
+    out = ''
+    for i in range(n[0]):
+        item = ('%d' if i == 0 else ',%d') % p[i]
+        if len(out) + len(item) >= 8192:
+            break
+        out += item
+    rl.UnloadCodepoints(p)
+    return out
+
+
+def xt3d_FontGlyph(*a):
+    """font, index -> value,offsetX,offsetY,advanceX,recX,recY,recWidth,recHeight ("" outside the font)"""
+    a = _pad(a, 2)
+    f = T_Font.get(I(a[0]))
+    k = I(a[1])
+    if f.glyphs == ffi.NULL or f.recs == ffi.NULL or k < 0 or k >= f.glyphCount:
+        return ''
+    g, r = f.glyphs[k], f.recs[k]
+    return '%d,%d,%d,%d,%s,%s,%s,%s' % (g.value, g.offsetX, g.offsetY, g.advanceX,
+                                        numstr(r.x), numstr(r.y), numstr(r.width), numstr(r.height))
+
+
+def xt3d_FontGetTexture(*a):
+    return str(T_Texture.new(T_Font.get(I(_pad(a, 1)[0])).texture))
+
+
+def xt3d_LoadFontAtlas(*a):
+    """fileName, fontSize, codepoints, fontType, padding, packMethod: LoadFontData + GenImageFontAtlas"""
+    a = _pad(a, 6)
+    if not ready():
+        return '0'
+    from ..values import to_text
+    size = ffi.new('int *')
+    data = rl.LoadFileData(P(a[0]), size)
+    if data == ffi.NULL:
+        return '0'
+    cp = _ints(to_text(a[2]))
+    arr = ffi.new('int[]', cp) if cp else ffi.NULL
+    fs = I(a[1])
+    font = ffi.new('Font *')
+    font.baseSize = fs
+    count = ffi.new('int *', len(cp) if cp else 95)
+    font.glyphs = rl.LoadFontData(data, size[0], fs, arr, len(cp), I(a[3]), count)
+    font.glyphCount = count[0]
+    rl.UnloadFileData(data)
+    if font.glyphs == ffi.NULL:
+        return '0'
+    recs = ffi.new('Rectangle **')
+    atlas = rl.GenImageFontAtlas(font.glyphs, recs, font.glyphCount, fs, I(a[4]), I(a[5]))
+    font.recs = recs[0]
+    font.texture = rl.LoadTextureFromImage(atlas)
+    rl.UnloadImage(atlas)
+    return str(T_Font.new(font[0]))
 
 
 # ---- picking
