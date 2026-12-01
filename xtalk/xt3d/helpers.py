@@ -327,6 +327,19 @@ def xt3d_rlVertexList(*a):
     return ''
 
 
+def xt3d_rlTexturedVertexList(*a):
+    """rlTexCoord2f + rlVertex3f for every 5 numbers u,v,x,y,z of a list (between rlBegin and rlEnd)"""
+    a = _pad(a, 1)
+    if not ready():
+        return ''
+    from ..values import to_text
+    f = _floats(to_text(a[0]))
+    for i in range(len(f) // 5):
+        rl.rlTexCoord2f(f[5 * i], f[5 * i + 1])
+        rl.rlVertex3f(f[5 * i + 2], f[5 * i + 3], f[5 * i + 4])
+    return ''
+
+
 # ---- rlgl round 3 (x1-16, 30 Nov late night): framebuffers, texture slots, vertex buffers; the calls that take a data
 # pointer, and the GL ids inside raylib's structs (twins of xt3d_shim.c)
 def xt3d_rlLoadTexture(*a):
