@@ -1285,4 +1285,120 @@ def xt3d_ModelSetBoneMatrix(*a):
     return ''
 
 
+# ---- automation events (round 10 of x1-16, 1 Dec). raylib keeps a POINTER to the list it records into, so each
+# list is kept in its own cdata here (never moved, kept alive). Handles 1..16 as the shim's table.
+_AELISTS = {}
+_AE = {'current': 0}
+_MAX_AELISTS = 16
+
+
+def xt3d_LoadAutomationEventList(*a):
+    from ..values import to_text
+    h = next((i for i in range(1, _MAX_AELISTS + 1) if i not in _AELISTS), 0)
+    if not h:
+        return '0'
+    f = to_text(_pad(a, 1)[0])
+    lst = rl.LoadAutomationEventList(f.encode() if f else ffi.NULL)
+    if lst.events == ffi.NULL:
+        return '0'
+    p = ffi.new('AutomationEventList *', lst)
+    if p.count > p.capacity:
+        p.count = p.capacity
+    _AELISTS[h] = p
+    return str(h)
+
+
+def _ae_none():
+    rl.StopAutomationEventRecording()
+    rl.SetAutomationEventList(ffi.NULL)
+    _AE['current'] = 0
+
+
+def xt3d_UnloadAutomationEventList(*a):
+    h = I(_pad(a, 1)[0])
+    p = _AELISTS.pop(h, None)
+    if p is None:
+        return ''
+    if _AE['current'] == h:
+        _ae_none()
+    rl.UnloadAutomationEventList(p[0])
+    return ''
+
+
+def xt3d_ExportAutomationEventList(*a):
+    a = _pad(a, 2)
+    p = _AELISTS.get(I(a[0]))
+    if p is None:
+        return 'false'
+    return 'true' if rl.ExportAutomationEventList(p[0], P(a[1])) else 'false'
+
+
+def xt3d_SetAutomationEventList(*a):
+    h = I(_pad(a, 1)[0])
+    p = _AELISTS.get(h)
+    if p is None:
+        _ae_none()
+        return ''
+    rl.SetAutomationEventList(p)
+    _AE['current'] = h
+    return ''
+
+
+def xt3d_StartAutomationEventRecording(*a):
+    if _AE['current'] in _AELISTS:
+        rl.StartAutomationEventRecording()
+    return ''
+
+
+def xt3d_StopAutomationEventRecording(*a):
+    rl.StopAutomationEventRecording()
+    return ''
+
+
+def xt3d_AutomationEventCount(*a):
+    p = _AELISTS.get(I(_pad(a, 1)[0]))
+    return str(p.count) if p is not None else '0'
+
+
+def xt3d_AutomationEventInfo(*a):
+    a = _pad(a, 2)
+    p = _AELISTS.get(I(a[0]))
+    k = I(a[1])
+    if p is None or k < 0 or k >= p.count:
+        return ''
+    e = p.events[k]
+    return '%d,%d,%d,%d,%d,%d' % (e.frame, e.type, e.params[0], e.params[1], e.params[2], e.params[3])
+
+
+def _ae_safe(e):
+    t, q = e.type, e.params
+    if t in (1, 2, 3, 4):
+        return 0 <= q[0] < 512
+    if t in (5, 6):
+        return 0 <= q[0] < 8
+    if t in (9, 10):
+        return 0 <= q[0] < 4
+    if t in (11, 12):
+        return 0 <= q[0] < 4 and 0 <= q[1] < 32
+    if t == 13:
+        return 0 <= q[0] < 4 and 0 <= q[1] < 8
+    if t in (14, 15, 16):
+        return 0 <= q[0] < 8
+    if t == 21:
+        return q[0] > 0 and q[1] > 0
+    return t in (7, 8, 17, 18, 19, 20, 22, 23)
+
+
+def xt3d_PlayAutomationEvent(*a):
+    a = _pad(a, 2)
+    if not ready():
+        return ''
+    p = _AELISTS.get(I(a[0]))
+    k = I(a[1])
+    if p is None or k < 0 or k >= p.count or not _ae_safe(p.events[k]):
+        return ''
+    rl.PlayAutomationEvent(p.events[k])
+    return ''
+
+
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}
