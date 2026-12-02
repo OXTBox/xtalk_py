@@ -1401,4 +1401,315 @@ def xt3d_PlayAutomationEvent(*a):
     return ''
 
 
+# ---- audio streams and sound made in C (round 11 of x1-16, 2 Dec). Samples cross as bytes in the stream's or
+# wave's own sample size (8 unsigned, 16 signed, 32 float). The sound makers run on raylib's sound thread: here
+# they are cffi callbacks (Python, holding the GIL while they run), in the shim they are C.
+from .tables import T_Wave, T_AudioStream   # noqa: E402
+
+
+def _f32(v):
+    return struct.unpack('f', struct.pack('f', v))[0]
+
+
+def _sb(size):
+    return {8: 1, 16: 2, 32: 4}.get(size, 0)
+
+
+def _num_list(vals):
+    out = ','.join(G9 % _f32(v) for v in vals)
+    BYTES['len'] = len(out)
+    return out
+
+
+def xt3d_UpdateAudioStream(*a):
+    a = _pad(a, 3)
+    s = T_AudioStream.get(I(a[0]))
+    sb, n = _sb(s.sampleSize), I(a[2])
+    data = _bytes(a[1])
+    if s.buffer == ffi.NULL or not sb or n <= 0 or len(data) < n * sb * s.channels:
+        return ''
+    rl.UpdateAudioStream(s[0], ffi.from_buffer(data), n)
+    return ''
+
+
+def xt3d_AudioStreamInfo(*a):
+    s = T_AudioStream.get(I(_pad(a, 1)[0]))
+    return '%d,%d,%d' % (s.sampleRate, s.sampleSize, s.channels)
+
+
+def xt3d_WaveInfo(*a):
+    w = T_Wave.get(I(_pad(a, 1)[0]))
+    return '%d,%d,%d,%d' % (w.frameCount, w.sampleRate, w.sampleSize, w.channels)
+
+
+def xt3d_WaveData(*a):
+    w = T_Wave.get(I(_pad(a, 1)[0]))
+    n = w.frameCount * _sb(w.sampleSize) * w.channels
+    BYTES['len'] = 0
+    if w.data == ffi.NULL or n <= 0:
+        return ''
+    BYTES['len'] = n
+    return bytes(ffi.buffer(w.data, n)).decode('latin-1')
+
+
+def xt3d_WaveFromData(*a):
+    a = _pad(a, 5)
+    data = _bytes(a[0])
+    frames, rate, size, ch = I(a[1]), I(a[2]), I(a[3]), I(a[4])
+    sb = _sb(size)
+    if not sb or frames <= 0 or rate <= 0 or ch < 1 or ch > 8:
+        return '0'
+    n = frames * sb * ch
+    if len(data) < n:
+        return '0'
+    p = rl.MemAlloc(n)
+    if p == ffi.NULL:
+        return '0'
+    ffi.memmove(p, data[:n], n)
+    return str(T_Wave.new({'frameCount': frames, 'sampleRate': rate, 'sampleSize': size, 'channels': ch, 'data': p}))
+
+
+def xt3d_SamplesToData(*a):
+    from ..values import to_text
+    a = _pad(a, 2)
+    vals = _floats(to_text(a[0]))
+    sb = _sb(I(a[1]))
+    BYTES['len'] = 0
+    if not vals or not sb:
+        return ''
+    out = bytearray()
+    for v in vals:
+        v = _f32(v)
+        if v != v:
+            v = 0.0
+        if sb == 4:
+            out += struct.pack('<f', v)
+            continue
+        v = max(-1.0, min(1.0, v))
+        if sb == 1:
+            out.append(int(round(_f32(v * 127.0 + 128.0))) & 255)
+        else:
+            out += struct.pack('<h', int(round(_f32(v * 32767.0))))
+    BYTES['len'] = len(out)
+    return bytes(out).decode('latin-1')
+
+
+def xt3d_DataToSamples(*a):
+    a = _pad(a, 2)
+    data = _bytes(a[0])
+    sb = _sb(I(a[1]))
+    BYTES['len'] = 0
+    if not sb or len(data) < sb:
+        return ''
+    n = len(data) // sb
+    if sb == 4:
+        vals = struct.unpack('<%df' % n, data[:n * 4])
+    elif sb == 2:
+        vals = [_f32(_f32(x) / _f32(32767.0)) for x in struct.unpack('<%dh' % n, data[:n * 2])]
+    else:
+        vals = [_f32((x - 128) / _f32(127.0)) for x in data[:n]]
+    return _num_list(vals)
+
+
+def xt3d_FFTMagnitudes(*a):
+    """the shim's Cooley-Tukey FFT (C works in floats; tiny last-digit differences are possible)"""
+    import cmath
+    from ..values import to_text
+    vals = _floats(to_text(_pad(a, 1)[0]))
+    n = len(vals)
+    BYTES['len'] = 0
+    if n < 2 or n > 8192 or n & (n - 1):
+        return ''
+    x = [complex(_f32(v), 0.0) for v in vals]
+    j = 0
+    for i in range(1, n - 1):
+        bit = n >> 1
+        while j >= bit:
+            j -= bit
+            bit >>= 1
+        j += bit
+        if i < j:
+            x[i], x[j] = x[j], x[i]
+    size = 2
+    while size <= n:
+        w = cmath.exp(-2j * cmath.pi / size)
+        for i in range(0, n, size):
+            c = 1 + 0j
+            for k in range(size // 2):
+                t = x[i + k + size // 2] * c
+                x[i + k + size // 2] = x[i + k] - t
+                x[i + k] = x[i + k] + t
+                c *= w
+        size <<= 1
+    return _num_list(abs(x[k]) / n for k in range(n // 2))
+
+
+_GEN = {'type': 0, 'newfreq': 440, 'freq': 440, 'index': 0, 'rate': 44100, 'size': 32, 'ch': 1,
+        'stream': 0, 'p': None, 'history': [0.0] * 4096, 'pos': 0, 'cb': None}
+_WAVES = {'sine': 0, 'square': 1, 'triangle': 2, 'sawtooth': 3}
+
+
+def _gen_fill(out, frames):
+    import math
+    g = _GEN
+    wl = max(2, g['rate'] // (g['freq'] or 440))
+    t, ch, size, hist, pos = g['type'], g['ch'], g['size'], g['history'], g['pos']
+    buf = ffi.cast({32: 'float *', 16: 'short *'}.get(size, 'unsigned char *'), out)
+    for i in range(frames):
+        x = g['index']
+        if t == 1:
+            v = 1.0 if x < wl // 2 else -1.0
+        elif t == 2:
+            h = max(1, wl // 2)
+            v = (-1.0 + 2.0 * x / h) if x < wl // 2 else (1.0 - 2.0 * (x - wl // 2) / h)
+        elif t == 3:
+            v = -1.0 + 2.0 * x / wl
+        else:
+            v = math.sin(2.0 * math.pi * x / wl)
+        for c in range(ch):
+            buf[i * ch + c] = v if size == 32 else (int(v * 32000.0) if size == 16 else int(v * 127.0 + 128.0))
+        hist[pos] = v
+        pos = (pos + 1) % 4096
+        g['index'] += 1
+        if g['index'] >= wl:
+            g['freq'] = g['newfreq']
+            wl = max(2, g['rate'] // (g['freq'] or 440))
+            g['index'] = 0
+    g['pos'] = pos
+
+
+def _gen_cb():
+    if _GEN['cb'] is None:
+        _GEN['cb'] = ffi.callback('void(void *, unsigned int)', _gen_fill)
+    return _GEN['cb']
+
+
+def xt3d_AudioStreamGenerator(*a):
+    from ..values import to_text
+    a = _pad(a, 3)
+    if not rl.IsAudioDeviceReady():
+        return ''
+    h = I(a[0])
+    t = _WAVES.get(to_text(a[1]), -1)
+    f = max(20, min(12500, I(a[2])))
+    s = T_AudioStream.get(h)
+    g = _GEN
+    same = g['stream'] and g['stream'] == h and g['p'] is s
+    if g['stream'] and not same and T_AudioStream.get(g['stream']) is g['p']:
+        rl.SetAudioStreamCallback(g['p'][0], ffi.NULL)
+    if t < 0 or s.buffer == ffi.NULL or not _sb(s.sampleSize) or s.channels < 1:
+        if same:
+            rl.SetAudioStreamCallback(s[0], ffi.NULL)
+        g['stream'], g['p'] = 0, None
+        return ''
+    g['type'], g['newfreq'] = t, f
+    if not same:
+        rl.SetAudioStreamCallback(s[0], ffi.NULL)
+        g.update(rate=s.sampleRate or 44100, size=s.sampleSize, ch=s.channels, freq=f, index=0, pos=0,
+                 history=[0.0] * 4096, stream=h, p=s)
+        rl.SetAudioStreamCallback(s[0], _gen_cb())
+    return ''
+
+
+def xt3d_AudioStreamGeneratorSamples(*a):
+    n = max(1, min(4096, I(_pad(a, 1)[0])))
+    hist, pos = _GEN['history'], _GEN['pos']
+    return _num_list(hist[(pos - n + i) % 4096] for i in range(n))
+
+
+_LPF = [0.0, 0.0]
+_DELAY = {'buf': None, 'r': 2, 'w': 0}
+
+
+def _fx_lowpass(buffer, frames):
+    k = (70.0 / 44100.0) / ((70.0 / 44100.0) + 0.1591549431)
+    b = ffi.cast('float *', buffer)
+    for i in range(0, frames * 2, 2):
+        _LPF[0] += k * (b[i] - _LPF[0])
+        _LPF[1] += k * (b[i + 1] - _LPF[1])
+        b[i], b[i + 1] = _LPF[0], _LPF[1]
+
+
+def _fx_delay(buffer, frames):
+    d = _DELAY
+    if d['buf'] is None:
+        d['buf'] = [0.0] * (48000 * 2)
+    buf, size = d['buf'], 48000 * 2
+    b = ffi.cast('float *', buffer)
+    for i in range(0, frames * 2, 2):
+        l, r = buf[d['r']], buf[d['r'] + 1]
+        d['r'] = (d['r'] + 2) % size
+        b[i] = 0.5 * b[i] + 0.5 * l
+        b[i + 1] = 0.5 * b[i + 1] + 0.5 * r
+        buf[d['w']], buf[d['w'] + 1] = b[i], b[i + 1]
+        d['w'] = (d['w'] + 2) % size
+
+
+_FX = {}   # 'lowpass' / 'delay' -> [callback, music handle, music pointer]
+
+
+def xt3d_MusicStreamEffect(*a):
+    from ..values import to_text
+    a = _pad(a, 3)
+    if not rl.IsAudioDeviceReady():
+        return ''
+    e = to_text(a[1])
+    if e not in ('lowpass', 'delay'):
+        return ''
+    fx = _FX.setdefault(e, [ffi.callback('void(void *, unsigned int)', _fx_lowpass if e == 'lowpass' else _fx_delay),
+                            0, None])
+    if fx[1]:
+        old = T_Music.get(fx[1])
+        if old is fx[2] and old.stream.buffer != ffi.NULL:
+            rl.DetachAudioStreamProcessor(old.stream, fx[0])
+        fx[1], fx[2] = 0, None
+    m = T_Music.get(I(a[0]))
+    if not B(a[2]) or m.stream.buffer == ffi.NULL:
+        return ''
+    rl.AttachAudioStreamProcessor(m.stream, fx[0])
+    fx[1], fx[2] = I(a[0]), m
+    return ''
+
+
+_MIX = {'exp': 1.0, 'on': False, 'vol': [0.0] * 400, 'cb': None}
+
+
+def _mixed(buffer, frames):
+    if not frames:
+        return
+    b = ffi.cast('float *', buffer)
+    e, avg = _MIX['exp'], 0.0
+    for f in range(frames * 2):
+        v = b[f]
+        b[f] = abs(v) ** e * (-1.0 if v < 0 else 1.0)
+        avg += abs(b[f]) / frames
+    vol = _MIX['vol']
+    del vol[0]
+    vol.append(avg)
+
+
+def xt3d_AudioMixedProcessor(*a):
+    a = _pad(a, 2)
+    on, e = B(a[0]), max(0.1, min(10.0, F(a[1])))
+    if not rl.IsAudioDeviceReady():
+        if not on:
+            _MIX['exp'] = 1.0
+        return ''
+    _MIX['exp'] = e
+    if _MIX['cb'] is None:
+        _MIX['cb'] = ffi.callback('void(void *, unsigned int)', _mixed)
+    if on and not _MIX['on']:
+        _MIX['vol'] = [0.0] * 400
+        rl.AttachAudioMixedProcessor(_MIX['cb'])
+        _MIX['on'] = True
+    elif not on and _MIX['on']:
+        rl.DetachAudioMixedProcessor(_MIX['cb'])
+        _MIX['on'] = False
+    return ''
+
+
+def xt3d_AudioMixedVolume(*a):
+    return ','.join('%.4f' % v for v in _MIX['vol'])
+
+
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}
