@@ -2,8 +2,8 @@
 
 Each one does what its C twin does, including what it gives back with no window or a bad handle;
 tests/test_xt3d.py checks them against the real bridge. Not the same yet:
-- xt3d_SetTraceLogFile opens (or closes) the file but raylib's lines do not reach it: raylib hands its
-  callback a C va_list that Python cannot format. It answers true/false as the shim does.
+- raylib's log lines (xt3d_SetTraceLogFile, xt3d_TraceLogCapture) are formatted by the C library's own vsnprintf
+  through cffi (round 12): where no C library can be opened, a line keeps its raw text (%s left in).
 - xt3d_RenderTextureImageData / AlphaData give the bytes as text (one char a byte), as LiveCode's
   imageData is; step 4 (where the 3D view draws) will likely draw the texture straight instead.
 """
@@ -712,8 +712,52 @@ xt3d_SetDepthTest = _gl(lambda v: rl.rlEnableDepthTest() if B(v) else rl.rlDisab
 xt3d_SetLineWidth = _gl(lambda v: rl.rlSetLineWidth(F(v)))
 
 
-# ---- diagnostics
-LOG = {'file': None}
+# ---- diagnostics: raylib's log, one callback for the file and the collector (as the shim, round 12)
+LOG = {'file': None, 'cap': False, 'lines': [], 'dropped': 0, 'cb': None, 'libc': None}
+_LOG_NAMES = ['ALL', 'TRACE', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'FATAL', 'NONE']
+
+
+def _log_format(text, args):
+    """raylib's printf-style text with its C va_list, formatted by the C library (raw text without one)"""
+    if LOG['libc'] is None:
+        LOG['libc'] = False
+        try:
+            import cffi
+            f2 = cffi.FFI()
+            f2.cdef('int vsnprintf(char *s, size_t n, const char *fmt, void *ap);')
+            lib = f2.dlopen('ucrtbase' if os.name == 'nt' else None)
+            LOG['libc'] = (f2, lib)
+        except Exception:                      # noqa: BLE001  (no C library: raw text)
+            pass
+    raw = ffi.string(text).decode('utf-8', 'replace') if text != ffi.NULL else ''
+    if not LOG['libc']:
+        return raw
+    f2, lib = LOG['libc']
+    buf = f2.new('char[256]')
+    lib.vsnprintf(buf, 256, f2.cast('char *', int(ffi.cast('uintptr_t', text))),
+                  f2.cast('void *', int(ffi.cast('uintptr_t', args))))
+    return f2.string(buf).decode('utf-8', 'replace')
+
+
+def _log_line(level, text, args):
+    line = _log_format(text, args)
+    if LOG['cap']:
+        if len(LOG['lines']) == 200:
+            del LOG['lines'][0]
+            LOG['dropped'] += 1
+        LOG['lines'].append('%d\t%s' % (level, line.replace('\n', ' ').replace('\r', ' ')[:250]))
+    if LOG['file']:
+        LOG['file'].write('%s: %s\n' % (_LOG_NAMES[level] if 0 <= level <= 7 else '?', line))
+        LOG['file'].flush()
+
+
+def _log_install():
+    if LOG['file'] or LOG['cap']:
+        if LOG['cb'] is None:
+            LOG['cb'] = ffi.callback('void(int, char *, void *)', _log_line)
+        rl.SetTraceLogCallback(LOG['cb'])
+    else:
+        rl.SetTraceLogCallback(ffi.NULL)
 
 
 def xt3d_SetTraceLogFile(*a):
@@ -723,6 +767,7 @@ def xt3d_SetTraceLogFile(*a):
         LOG['file'].close()
         LOG['file'] = None
     if not name:
+        _log_install()
         return 'true'
     try:
         from . import PATHS                # his window: C:/xt3d/raylib_log.txt itself; checks: the sandbox (x1-04)
@@ -731,8 +776,34 @@ def xt3d_SetTraceLogFile(*a):
             os.makedirs(os.path.dirname(name) or '.', exist_ok=True)
         LOG['file'] = open(name, 'w')
     except OSError:
+        _log_install()
         return 'false'
+    _log_install()
     return 'true'
+
+
+def xt3d_TraceLogCapture(*a):
+    LOG['cap'] = B(_pad(a, 1)[0])
+    if not LOG['cap']:
+        LOG['lines'], LOG['dropped'] = [], 0
+    _log_install()
+    return ''
+
+
+def xt3d_TraceLogLines(*a):
+    out = []
+    if LOG['dropped']:
+        out.append('-1\t%d lines dropped' % LOG['dropped'])
+        LOG['dropped'] = 0
+    n, size = 0, sum(len(x) + 1 for x in out)
+    for line in LOG['lines']:
+        if size + len(line) + 2 > 8192:
+            break
+        out.append(line)
+        size += len(line) + 1
+        n += 1
+    del LOG['lines'][:n]
+    return '\n'.join(out)
 
 
 # ---- pixels in and out (round 5 of x1-16). Bytes are a binary string in a script (one char a byte, as
@@ -1710,6 +1781,210 @@ def xt3d_AudioMixedProcessor(*a):
 
 def xt3d_AudioMixedVolume(*a):
     return ','.join('%.4f' % v for v in _MIX['vol'])
+
+
+# ---- round 12 of x1-16 (2 Dec): GIF recording, the VR simulator, shapes cut with the stencil buffer
+# The shim encodes GIFs with msf_gif (C); here a small GIF writer of our own (numpy for the colours, LZW in Python):
+# a 3-3-2 colour cube, so its colours are rougher than msf_gif's 16-bit dithering, and it is slow (a hidden run only).
+_GIF = {'on': False, 'w': 0, 'h': 0, 'frames': []}
+
+
+def _gif_lzw(idx):
+    """LZW codes of 8-bit indices, packed into bytes (GIF: minimum code size 8, LSB first)"""
+    clear, eoi = 256, 257
+    out, acc, nbits = bytearray(), 0, 0
+    size = 9
+
+    def put(code):
+        nonlocal acc, nbits
+        acc |= code << nbits
+        nbits += size
+        while nbits >= 8:
+            out.append(acc & 255)
+            acc >>= 8
+            nbits -= 8
+    table, nxt = {}, 258
+    put(clear)
+    w = idx[0] if idx else 0
+    for k in idx[1:]:
+        key = (w << 8) | k
+        c = table.get(key)
+        if c is not None:
+            w = c
+            continue
+        put(w)
+        if nxt < 4096:
+            table[key] = nxt
+            nxt += 1
+            if nxt > (1 << size) and size < 12:
+                size += 1
+        else:
+            put(clear)
+            table, nxt, size = {}, 258, 9
+        w = k
+    put(w)
+    put(eoi)
+    if nbits:
+        out.append(acc & 255)
+    return bytes(out)
+
+
+def xt3d_GifBegin(*a):
+    if not ready() or _GIF['on']:
+        return 'false'
+    w, h = rl.GetRenderWidth(), rl.GetRenderHeight()
+    if w <= 0 or h <= 0:
+        return 'false'
+    _GIF.update(on=True, w=w, h=h, frames=[])
+    return 'true'
+
+
+def xt3d_GifFrame(*a):
+    import numpy as np
+    if not _GIF['on'] or not ready():
+        return 'false'
+    if rl.GetRenderWidth() != _GIF['w'] or rl.GetRenderHeight() != _GIF['h']:
+        return 'false'
+    cs = max(1, min(655, I(_pad(a, 1)[0])))
+    rl.rlDrawRenderBatchActive()               # before EndDrawing: what raylib still has queued first (as the shim)
+    im = rl.LoadImageFromScreen()
+    try:
+        if im.data == ffi.NULL or im.width != _GIF['w'] or im.height != _GIF['h']:
+            return 'false'
+        px = np.frombuffer(ffi.buffer(im.data, im.width * im.height * 4), dtype=np.uint8).reshape(-1, 4)
+        idx = ((px[:, 0] >> 5) << 5) | ((px[:, 1] >> 5) << 2) | (px[:, 2] >> 6)
+        _GIF['frames'].append((cs, _gif_lzw(idx.astype(np.uint8).tobytes())))
+    finally:
+        rl.UnloadImage(im)
+    return 'true'
+
+
+def xt3d_GifEnd(*a):
+    from ..values import to_text
+    if not _GIF['on']:
+        return '-1'
+    _GIF['on'] = False
+    name = to_text(_pad(a, 1)[0])
+    frames, _GIF['frames'] = _GIF['frames'], []
+    if not name:
+        return '0'
+    w, h = _GIF['w'], _GIF['h']
+    pal = bytearray()
+    for i in range(256):                      # the 3-3-2 cube, each level spread over 0..255
+        pal += bytes(((i >> 5) * 255 // 7, ((i >> 2) & 7) * 255 // 7, (i & 3) * 255 // 3))
+    data = bytearray(b'GIF89a' + struct.pack('<HHBBB', w, h, 0xF7, 0, 0) + pal)
+    data += b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00'          # loop for ever
+    for cs, lzw in frames:
+        data += b'\x21\xf9\x04\x04' + struct.pack('<H', cs) + b'\x00\x00'
+        data += b'\x2c' + struct.pack('<HHHHB', 0, 0, w, h, 0) + b'\x08'
+        for i in range(0, len(lzw), 255):
+            chunk = lzw[i:i + 255]
+            data += bytes((len(chunk),)) + chunk
+        data += b'\x00'
+    data += b'\x3b'
+    try:
+        from . import PATHS
+        if PATHS['write'] is not None:
+            name = PATHS['write'](name)
+            os.makedirs(os.path.dirname(name) or '.', exist_ok=True)
+        with open(name, 'wb') as f:
+            f.write(data)
+    except OSError:
+        return '-1'
+    return str(len(data))
+
+
+_VR = {}
+
+
+def xt3d_LoadVrStereoConfig(*a):
+    a = _pad(a, 15)
+    h = next((i for i in range(1, 9) if i not in _VR), 0)
+    if not h:
+        return '0'
+    d = ffi.new('VrDeviceInfo *')
+    d.hResolution, d.vResolution = I(a[0]), I(a[1])
+    d.hScreenSize, d.vScreenSize, d.eyeToScreenDistance = F(a[2]), F(a[3]), F(a[4])
+    d.lensSeparationDistance, d.interpupillaryDistance = F(a[5]), F(a[6])
+    for i in range(4):
+        d.lensDistortionValues[i] = F(a[7 + i])
+        d.chromaAbCorrection[i] = F(a[11 + i])
+    _VR[h] = rl.LoadVrStereoConfig(d[0])
+    return str(h)
+
+
+def xt3d_VrStereoConfigInfo(*a):
+    c = _VR.get(I(_pad(a, 1)[0]))
+    if c is None:
+        return ''
+    return ','.join('%.6g' % v for pair in (c.leftLensCenter, c.rightLensCenter, c.leftScreenCenter,
+                                             c.rightScreenCenter, c.scale, c.scaleIn) for v in pair)
+
+
+def xt3d_BeginVrStereoMode(*a):
+    c = _VR.get(I(_pad(a, 1)[0]))
+    if ready() and c is not None:
+        rl.BeginVrStereoMode(c)
+    return ''
+
+
+def xt3d_UnloadVrStereoConfig(*a):
+    c = _VR.pop(I(_pad(a, 1)[0]), None)
+    if c is not None:
+        rl.UnloadVrStereoConfig(c)
+    return ''
+
+
+# the shim's five OpenGL 1.1 calls, here through ctypes on the system OpenGL (probed 2 Dec in a hidden window)
+_GL = {'lib': None, 'on': False}
+
+
+def _gl():
+    if _GL['lib'] is None:
+        import ctypes, ctypes.util
+        try:
+            _GL['lib'] = ctypes.WinDLL('opengl32') if os.name == 'nt' else \
+                ctypes.CDLL(ctypes.util.find_library('GL') or 'libGL.so.1')
+        except OSError:
+            _GL['lib'] = False
+    return _GL['lib']
+
+
+def xt3d_BeginStencilMask(*a):
+    gl = _gl()
+    if not ready() or not gl:
+        return ''
+    rl.rlDrawRenderBatchActive()
+    gl.glClear(0x0400)
+    gl.glEnable(0x0B90)
+    gl.glStencilMask(0xFF)
+    rl.rlColorMask(False, False, False, False)
+    gl.glStencilFunc(0x0207, 1, 0xFF)
+    gl.glStencilOp(0x1E01, 0x1E01, 0x1E01)
+    _GL['on'] = True
+    return ''
+
+
+def xt3d_BeginStencilClip(*a):
+    gl = _gl()
+    if not ready() or not gl or not _GL['on']:
+        return ''
+    rl.rlDrawRenderBatchActive()
+    rl.rlColorMask(True, True, True, True)
+    gl.glStencilFunc(0x0202, 1, 0xFF)
+    gl.glStencilOp(0x1E00, 0x1E00, 0x1E00)
+    return ''
+
+
+def xt3d_EndStencilClip(*a):
+    gl = _gl()
+    if not ready() or not gl or not _GL['on']:
+        return ''
+    rl.rlDrawRenderBatchActive()
+    rl.rlColorMask(True, True, True, True)
+    gl.glDisable(0x0B90)
+    _GL['on'] = False
+    return ''
 
 
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}
