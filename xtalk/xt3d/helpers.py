@@ -726,6 +726,7 @@ def _log_format(text, args):
             f2 = cffi.FFI()
             f2.cdef('int vsnprintf(char *s, size_t n, const char *fmt, void *ap);')
             lib = f2.dlopen('ucrtbase' if os.name == 'nt' else None)
+            lib.vsnprintf                      # noqa: B018  (a C library without it: raw text, not an error)
             LOG['libc'] = (f2, lib)
         except Exception:                      # noqa: BLE001  (no C library: raw text)
             pass
