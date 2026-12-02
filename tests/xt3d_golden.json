@@ -75,5 +75,20 @@
  "item 2 to 5 of xt3d_TextureInfo(xt3d_RenderTextureGetTexture(xt3d_LoadRenderTexture(8,4)))": "8,4,1,7",
  "xt3d_RenderTextureExport(0, \"C:/LIB_MCP/xt3d_no_target.png\")": "false",
  "xt3d_GetRayCollisionMesh(1.2,0.2,-5,0,0,1,xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\"),1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1)": "1,5,1.20000005,0.200000003,0,0,0,1",
- "xt3d_GetRayCollisionMesh(0.2,0.2,-5,0,0,1,xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\"),1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1)": "0,0,0,0,0,0,0,0"
+ "xt3d_GetRayCollisionMesh(0.2,0.2,-5,0,0,1,xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\"),1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1)": "0,0,0,0,0,0,0,0",
+ "xt3d_ComputeCRC32(\"hello\")": "907060870",
+ "xt3d_ComputeCRC32(\"\")": "0",
+ "xt3d_ComputeMD5(\"hello\")": "2A40415D762A4BBC919D71B992C51710",
+ "xt3d_ComputeSHA1(\"hello\")": "AAF4C61DDCC5E8A2DABEDE0F3B482CD9AEA9434D",
+ "xt3d_ComputeSHA256(\"hello\")": "2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824",
+ "xt3d_EncodeDataBase64(\"hello\")": "aGVsbG8=",
+ "xt3d_DecodeDataBase64(\"aGVsbG8=\")": "hello",
+ "xt3d_TransformsCount(xt3d_LoadTransforms(\"1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,1,0,5,0,0,1\"))": "2",
+ "xt3d_LoadTransforms(\"1,2,3\")": "0",
+ "xt3d_ModelBones(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")))": "",
+ "xt3d_ModelBindPose(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), 0)": "",
+ "xt3d_ModelAnimationPose(0, 0, 0)": "",
+ "xt3d_ModelAnimationPoses(0, 0)": "",
+ "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), 5)": "0",
+ "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), -1)": "0"
 }
