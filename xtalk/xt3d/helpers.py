@@ -10,7 +10,7 @@ tests/test_xt3d.py checks them against the real bridge. Not the same yet:
 import os, re, struct
 from . import rl, ffi, ready, CLOSED, numstr, I, F, B, C, S, P, PW, R, W, MX, XtError   # noqa: F401
 from .tables import TABLES, T_Image, T_Texture, T_RenderTexture, T_Font, T_Mesh, T_Shader, T_Material, T_Model, \
-    T_ModelAnimation, T_Camera3D, T_Camera2D
+    T_ModelAnimation, T_Camera3D, T_Camera2D, T_Music
 
 VERSION = '0.1.0'
 G9 = '%.9g'
@@ -1029,6 +1029,182 @@ def xt3d_GetRayCollisionMeshTriangle(*a):
     return '%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%d' % (best.hit, best.distance, best.point.x, best.point.y,
                                                          best.point.z, best.normal.x, best.normal.y, best.normal.z, tri)
 
+
+
+# ---- round 8 of x1-16 (1 Dec): splines and strips from point lists, hashes and Base64, music looping,
+# instanced drawing, material map values. Twins of the round-8 section of xt3d_shim.c.
+def _points(x):
+    from ..values import to_text
+    f = _floats(to_text(x))
+    n = len(f) // 2
+    p = ffi.new('Vector2[]', max(n, 1))
+    for i in range(n):
+        p[i].x, p[i].y = f[2 * i], f[2 * i + 1]
+    return p, n
+
+
+def _spline(fn, least):
+    def call(*a):
+        a = _pad(a, 6)
+        if not ready():
+            return ''
+        p, n = _points(a[0])
+        if n >= least:
+            fn(p, n, F(a[1]), (C(a[2]), C(a[3]), C(a[4]), C(a[5])))
+        return ''
+    return call
+
+
+def _strip(fn, least):
+    def call(*a):
+        a = _pad(a, 5)
+        if not ready():
+            return ''
+        p, n = _points(a[0])
+        if n >= least:
+            fn(p, n, (C(a[1]), C(a[2]), C(a[3]), C(a[4])))
+        return ''
+    return call
+
+
+xt3d_DrawSplineLinear = _spline(rl.DrawSplineLinear, 2)
+xt3d_DrawSplineBasis = _spline(rl.DrawSplineBasis, 4)
+xt3d_DrawSplineCatmullRom = _spline(rl.DrawSplineCatmullRom, 4)
+xt3d_DrawSplineBezierQuadratic = _spline(rl.DrawSplineBezierQuadratic, 3)
+xt3d_DrawSplineBezierCubic = _spline(rl.DrawSplineBezierCubic, 4)
+xt3d_DrawLineStrip = _strip(rl.DrawLineStrip, 2)
+xt3d_DrawTriangleFan = _strip(rl.DrawTriangleFan, 3)
+xt3d_DrawTriangleStrip = _strip(rl.DrawTriangleStrip, 3)
+
+
+def _data(x):
+    b = _bytes(x)
+    return ffi.new('unsigned char[]', b or b'\0'), len(b)
+
+
+def xt3d_ComputeCRC32(*a):
+    p, n = _data(_pad(a, 1)[0])
+    return str(rl.ComputeCRC32(p, n) & 0xFFFFFFFF)
+
+
+def _hash_hex(fn, words, a):
+    p, n = _data(_pad(a, 1)[0])
+    w = fn(p, n)
+    return '' if w == ffi.NULL else ''.join('%08X' % (w[i] & 0xFFFFFFFF) for i in range(words))
+
+
+def xt3d_ComputeMD5(*a):
+    return _hash_hex(rl.ComputeMD5, 4, a)
+
+
+def xt3d_ComputeSHA1(*a):
+    return _hash_hex(rl.ComputeSHA1, 5, a)
+
+
+def xt3d_ComputeSHA256(*a):
+    return _hash_hex(rl.ComputeSHA256, 8, a)
+
+
+def xt3d_EncodeDataBase64(*a):
+    """bytes -> Base64 text ("" past the shim's 8192-byte result)"""
+    p, n = _data(_pad(a, 1)[0])
+    size = ffi.new('int *')
+    t = rl.EncodeDataBase64(p, n, size)
+    if t == ffi.NULL:
+        return ''
+    out = ffi.string(t).decode('latin-1')
+    rl.MemFree(t)
+    return out if 0 < size[0] < 8192 else ''
+
+
+def xt3d_DecodeDataBase64(*a):
+    """Base64 text -> its bytes (as text, one char a byte)"""
+    size = ffi.new('int *')
+    BYTES['len'] = 0
+    d = rl.DecodeDataBase64(S(_pad(a, 1)[0]), size)
+    if d == ffi.NULL:
+        return ''
+    out = bytes(ffi.buffer(d, size[0])) if size[0] > 0 else b''
+    rl.MemFree(d)
+    BYTES['len'] = len(out)
+    return out.decode('latin-1')
+
+
+def xt3d_MusicSetLooping(*a):
+    a = _pad(a, 2)
+    m = T_Music.get(I(a[0]))
+    if m.ctxData != ffi.NULL or m.stream.buffer != ffi.NULL:
+        m.looping = B(a[1])
+    return ''
+
+
+def xt3d_MusicIsLooping(*a):
+    return 'true' if T_Music.get(I(_pad(a, 1)[0])).looping else 'false'
+
+
+def _map_value(mat, k, v):
+    if mat is not None and mat.maps != ffi.NULL and 0 <= k <= rl.MATERIAL_MAP_BRDF:
+        mat.maps[k].value = v
+
+
+def xt3d_ModelSetMaterialValue(*a):
+    a = _pad(a, 4)
+    _map_value(_model_material(I(a[0]), I(a[1])), I(a[2]), F(a[3]))
+    return ''
+
+
+def xt3d_MaterialSetValue(*a):
+    a = _pad(a, 3)
+    _map_value(T_Material.get(I(a[0])), I(a[1]), F(a[2]))
+    return ''
+
+
+# transform sets for DrawMeshInstanced: handles 1..256 (the shim's own small table), 0 on bad input
+_TRANSFORMS = {}
+_MAX_TRANSFORMS = 256
+_MFIELDS = ['m%d' % i for i in range(16)]
+
+
+def xt3d_LoadTransforms(*a):
+    from ..values import to_text
+    f = _floats(to_text(_pad(a, 1)[0]))
+    count = len(f) // 16
+    h = next((k for k in range(1, _MAX_TRANSFORMS + 1) if k not in _TRANSFORMS), 0)
+    if count <= 0 or not h:
+        return '0'
+    m = ffi.new('Matrix[]', count)
+    for i in range(count):
+        for j, name in enumerate(_MFIELDS):
+            setattr(m[i], name, f[i * 16 + j])
+    _TRANSFORMS[h] = (m, count)
+    return str(h)
+
+
+def xt3d_TransformsCount(*a):
+    t = _TRANSFORMS.get(I(_pad(a, 1)[0]))
+    return str(t[1] if t else 0)
+
+
+def xt3d_UnloadTransforms(*a):
+    _TRANSFORMS.pop(I(_pad(a, 1)[0]), None)
+    return ''
+
+
+def xt3d_DrawMeshInstanced(*a):
+    a = _pad(a, 4)
+    if not ready():
+        return ''
+    t = _TRANSFORMS.get(I(a[2]))
+    if t is None:
+        return ''
+    mesh, mat = T_Mesh.get(I(a[0])), T_Material.get(I(a[1]))
+    if (mesh.vaoId == 0 and mesh.vboId == ffi.NULL) or mat.maps == ffi.NULL:
+        return ''
+    n, k = t[1], I(a[3])
+    if 0 < k < n:
+        n = k
+    rl.DrawMeshInstanced(mesh[0], mat[0], t[0], n)
+    return ''
 
 
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}
