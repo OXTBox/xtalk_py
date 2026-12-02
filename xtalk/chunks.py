@@ -70,6 +70,9 @@ def _range(n, a, b):
 def get(text, kind, a, b=None, **k):
     if kind == 'char' and (b is None or b == a) and a >= 1:     # char n: no list of every char
         return text[a - 1:a]
+    if kind == 'char':                                          # char a to b: a slice (a long text: a wave's bytes)
+        r = _range(len(text), a, a if b is None else b)
+        return '' if r is None else text[r[0]:r[1] + 1]
     sp = spans(text, kind, **k)
     r = _range(len(sp), a, a if b is None else b)
     if r is None:
