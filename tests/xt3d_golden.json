@@ -90,5 +90,10 @@
  "xt3d_ModelAnimationPose(0, 0, 0)": "",
  "xt3d_ModelAnimationPoses(0, 0)": "",
  "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), 5)": "0",
- "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), -1)": "0"
+ "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), -1)": "0",
+ "xt3d_AutomationEventCount(0)": "0",
+ "xt3d_AutomationEventInfo(0, 0)": "",
+ "xt3d_ExportAutomationEventList(0, \"C:/LIB_MCP/xt3d_no_list.rae\")": "false",
+ "xt3d_AutomationEventCount(xt3d_LoadAutomationEventList(\"\"))": "0",
+ "xt3d_AutomationEventInfo(xt3d_LoadAutomationEventList(\"\"), 0)": ""
 }
