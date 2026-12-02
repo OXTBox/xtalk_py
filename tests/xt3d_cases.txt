@@ -81,3 +81,13 @@ xt3d_RenderTextureExport(0, "C:/LIB_MCP/xt3d_no_target.png")
 # a Matrix argument (m0..m15; translation x is m12): the triangle moved 1 to the right
 xt3d_GetRayCollisionMesh(1.2,0.2,-5,0,0,1,xt3d_MeshFromText("0,0,0, 1,0,0, 0,1,0", "", ""),1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1)
 xt3d_GetRayCollisionMesh(0.2,0.2,-5,0,0,1,xt3d_MeshFromText("0,0,0, 1,0,0, 0,1,0", "", ""),1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1)
+# round 8 (1 Dec): hashes + Base64 (bytes in, no window needed), transform sets
+xt3d_ComputeCRC32("hello")
+xt3d_ComputeCRC32("")
+xt3d_ComputeMD5("hello")
+xt3d_ComputeSHA1("hello")
+xt3d_ComputeSHA256("hello")
+xt3d_EncodeDataBase64("hello")
+xt3d_DecodeDataBase64("aGVsbG8=")
+xt3d_TransformsCount(xt3d_LoadTransforms("1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,1,0,5,0,0,1"))
+xt3d_LoadTransforms("1,2,3")
