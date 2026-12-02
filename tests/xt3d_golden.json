@@ -84,5 +84,11 @@
  "xt3d_EncodeDataBase64(\"hello\")": "aGVsbG8=",
  "xt3d_DecodeDataBase64(\"aGVsbG8=\")": "hello",
  "xt3d_TransformsCount(xt3d_LoadTransforms(\"1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,1,0,5,0,0,1\"))": "2",
- "xt3d_LoadTransforms(\"1,2,3\")": "0"
+ "xt3d_LoadTransforms(\"1,2,3\")": "0",
+ "xt3d_ModelBones(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")))": "",
+ "xt3d_ModelBindPose(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), 0)": "",
+ "xt3d_ModelAnimationPose(0, 0, 0)": "",
+ "xt3d_ModelAnimationPoses(0, 0)": "",
+ "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), 5)": "0",
+ "xt3d_ModelGetMaterial(xt3d_LoadModelFromMesh(xt3d_MeshFromText(\"0,0,0, 1,0,0, 0,1,0\", \"\", \"\")), -1)": "0"
 }
