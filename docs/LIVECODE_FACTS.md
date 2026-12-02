@@ -634,3 +634,9 @@ A script: `command setIt / put 42 into sShared / end setIt`, `function readEarly
 `local sShared`, then `function readLate / return sShared / end`. After `send "setIt"`: readEarly answers `sShared`
 (its own unset variable: the literal), readLate answers empty. So a handler above the declaration never sees the
 script local; setIt's 42 went into its own handler variable. xtalk_py shares it script-wide (ISSUES 0037).
+
+## binaryEncode "f*" encodes ONE number (measured 2 Dec 2026, 9.6.3 server)
+`length(binaryEncode("f*", 1, 2, 3))` is 4 (one float, not three, although the dictionary says `*` encodes the rest
+of the dataStrings), and `binaryEncode("f*", "1,2,3")` is an error. So a list of samples cannot become float bytes
+in one call: the xt3d bridge has `xt3d_SamplesToData` / `xt3d_DataToSamples` (round 11). xtalk_py has no
+binaryEncode / binaryDecode yet.
