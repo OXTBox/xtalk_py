@@ -133,8 +133,13 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
             except (ValueError, IndexError):
                 return 'false'
             d, w = k in state['down'], k in state['was']
-            return 'true' if {'down': d, 'up': not d, 'pressed': d and not w, 'released': w and not d}[kind] \
-                else 'false'
+            sim = {'down': d, 'up': not d, 'pressed': d and not w, 'released': w and not d}[kind]
+            # raylib's own key state too: a hidden window gets no real keys, but PlayAutomationEvent sets it
+            if kind == 'up':
+                return 'true' if sim and not (0 < k < 512 and rl.IsKeyDown(k)) else 'false'
+            ray = 0 < k < 512 and {'down': rl.IsKeyDown, 'pressed': rl.IsKeyPressed,
+                                   'released': rl.IsKeyReleased}[kind](k)
+            return 'true' if sim or ray else 'false'
         return f
 
     def button_q(kind):
