@@ -469,6 +469,23 @@ def xt3d_LoadCodepoints(*a):
     return out
 
 
+def xt3d_LoadDroppedFiles(*a):
+    """paths of the files dropped on the window since the last call, one a line ("" when none); clears the drop
+    (x1-16 round 7, twin of xt3d_shim.c: stops at a whole line before 8192 bytes)"""
+    if not ready() or not rl.IsFileDropped():
+        return ''
+    lst = rl.LoadDroppedFiles()
+    out = ''
+    for i in range(lst.count):
+        path = ffi.string(lst.paths[i]).decode('utf-8', 'replace') if lst.paths[i] else ''
+        item = path if i == 0 else '\n' + path
+        if len((out + item).encode('utf-8')) >= 8192:
+            break
+        out += item
+    rl.UnloadDroppedFiles(lst)
+    return out
+
+
 def xt3d_FontGlyph(*a):
     """font, index -> value,offsetX,offsetY,advanceX,recX,recY,recWidth,recHeight ("" outside the font)"""
     a = _pad(a, 2)
