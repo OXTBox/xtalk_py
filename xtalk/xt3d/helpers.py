@@ -1207,4 +1207,82 @@ def xt3d_DrawMeshInstanced(*a):
     return ''
 
 
+
+
+# ---- skeleton poses (round 9 of x1-16, 1 Dec). A pose is 10 numbers: translation x,y,z, rotation x,y,z,w,
+# scale x,y,z. Lists of every bone go through the bytes path in C (BYTES['len'] set here the same way).
+def _pose(t):
+    return ','.join(G9 % v for v in (t.translation.x, t.translation.y, t.translation.z, t.rotation.x, t.rotation.y,
+                                       t.rotation.z, t.rotation.w, t.scale.x, t.scale.y, t.scale.z))
+
+
+def _anim_frame(anim, frame):
+    """the frame's pose array (frame clamped), or None"""
+    a = T_ModelAnimation.get(anim)
+    if a.keyframePoses == ffi.NULL or a.keyframeCount <= 0 or a.boneCount == 0:
+        return None, a
+    frame = max(0, min(frame, a.keyframeCount - 1))
+    return a.keyframePoses[frame], a
+
+
+def xt3d_ModelBones(*a):
+    """model -> a line a bone: name,parent"""
+    m = T_Model.get(I(_pad(a, 1)[0]))
+    BYTES['len'] = 0
+    sk = m.skeleton
+    if sk.bones == ffi.NULL or sk.boneCount == 0:
+        return ''
+    out = '\n'.join('%s,%d' % (ffi.string(sk.bones[i].name, 32).decode('latin-1'), sk.bones[i].parent)
+                    for i in range(sk.boneCount))
+    BYTES['len'] = len(out)
+    return out
+
+
+def xt3d_ModelBindPose(*a):
+    a = _pad(a, 2)
+    m = T_Model.get(I(a[0]))
+    b = I(a[1])
+    if m.skeleton.bindPose == ffi.NULL or b < 0 or b >= m.skeleton.boneCount:
+        return ''
+    return _pose(m.skeleton.bindPose[b])
+
+
+def xt3d_ModelAnimationPose(*a):
+    a = _pad(a, 3)
+    p, an = _anim_frame(I(a[0]), I(a[1]))
+    b = I(a[2])
+    if p is None or b < 0 or b >= an.boneCount:
+        return ''
+    return _pose(p[b])
+
+
+def xt3d_ModelAnimationPoses(*a):
+    a = _pad(a, 2)
+    p, an = _anim_frame(I(a[0]), I(a[1]))
+    BYTES['len'] = 0
+    if p is None:
+        return ''
+    out = '\n'.join(_pose(p[i]) for i in range(an.boneCount))
+    BYTES['len'] = len(out)
+    return out
+
+
+def xt3d_ModelGetMaterial(*a):
+    a = _pad(a, 2)
+    mat = _model_material(I(a[0]), I(a[1]))
+    if mat is None:
+        return '0'
+    return str(T_Material.new(mat[0]))
+
+
+def xt3d_ModelSetBoneMatrix(*a):
+    a = _pad(a, 18)
+    m = T_Model.get(I(a[0]))
+    b = I(a[1])
+    if m.boneMatrices == ffi.NULL or b < 0 or b >= m.skeleton.boneCount:
+        return ''
+    m.boneMatrices[b] = MX(*[F(x) for x in a[2:18]])
+    return ''
+
+
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}
