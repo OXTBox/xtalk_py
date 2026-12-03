@@ -75,8 +75,9 @@ def make_harvest(src, folder):
     return name
 
 
-def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=(), typed=(), drops=()):
-    """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size)"""
+def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=(), typed=(), drops=(), grab=None):
+    """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size).
+    grab: grab(frame, rl) is called at the end of every drawn frame, the frame's shapes flushed (tools/gif_gallery.py)"""
     from xtalk.interp import Interp
     from xtalk import interp
     from xtalk.stack import StackRuntime
@@ -117,6 +118,9 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
         return f
 
     def snap():
+        if grab is not None and xt3d.ready():
+            rl.rlDrawRenderBatchActive()
+            grab(state['frame'], rl)
         if state['frame'] in snaps and xt3d.ready():
             rl.rlDrawRenderBatchActive()       # raylib holds shapes and text in a batch until the frame ends
             img = rl.LoadImageFromScreen()
