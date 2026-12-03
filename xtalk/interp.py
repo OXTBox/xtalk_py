@@ -685,7 +685,7 @@ class Interp:
         self.result = result
 
     CHUNK_PROPS = {'textstyle', 'textfont', 'textsize', 'textcolor', 'foregroundcolor', 'forecolor', 'backgroundcolor',
-                   'backcolor', 'textshift', 'htmltext', 'linktext'}
+                   'backcolor', 'textshift', 'htmltext', 'linktext', 'imagesource'}
 
     @classmethod
     def chunk_style_prop(cls, name):

@@ -649,6 +649,9 @@ class StackHost(Host):
             return 'stack "%s"' % rt.default_stack.name
         if p == 'defaultstack':                # stack "Name" (measured 25 Nov, twice: the short name of it is the
             return 'stack "%s"' % rt.default_stack.name    # name; the short name of a bare name is an error)
+        if p == 'screenmouseloc':              # the mouseLoc on the screen: the stack's top left + the mouseLoc
+            r = getattr(rt.default_stack, 'rect', None) or [0, 0, 0, 0]
+            return '%d,%d' % (int(r[0]) + rt.mouse[0], int(r[1]) + rt.mouse[1])
         if p == 'mousestack':                  # the stack under the mouse: ours (one window; outside it: empty)
             w, h = rt.default_stack.width, rt.default_stack.height
             x, y = rt.mouse
@@ -1025,6 +1028,15 @@ class StackHost(Host):
             else:
                 self.replace_text(o, s, e, value)
             return
+        if p == 'imagesource':                 # a picture in place of a char (BitEditor's glyph list): kept by
+            srcs = o.__dict__.setdefault('image_sources', {})   # char offset, read back; NOT drawn yet (ISSUES
+            for i in range(s, max(e, s + 1)):                   # 0049) and not moved when text before it changes
+                if value in ('', None):
+                    srcs.pop(i, None)
+                else:
+                    srcs[i] = str(value)
+            self.rt.changed = True
+            return
         if p in styled.SLOT:
             o.styles = styled.set_range(o.styles, len(o.text), s, e, p, value)
             self.rt.changed = True
@@ -1040,6 +1052,8 @@ class StackHost(Host):
             return styled.to_html(o.text[s:e], o.styles[s:e] if o.styles else None)
         eff = p.startswith('effective ')
         q = p[len('effective '):] if eff else p
+        if q == 'imagesource':
+            return getattr(o, 'image_sources', {}).get(s, '')
         if q in styled.SLOT:
             v = styled.get_range(o.styles, o.text, s, e, q)
             if v == '' and eff:                # the effective textFont of word 2: the field's
