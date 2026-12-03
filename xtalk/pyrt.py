@@ -8,7 +8,7 @@ import warnings
 from . import chunks as ch                                    # noqa: F401  (used by generated code)
 from .values import XtError, XtArray, to_text, to_num, to_bool, numstr, plain   # noqa: F401
 from .interp import (Interp, Frame, BUILTINS as B, EXTERNALS, CONST as K, Thrown, Break, Pass,   # noqa: F401
-                     ExitRepeat, NextRepeat, _re_search)
+                     ExitRepeat, NextRepeat, _re_search, binary_decode)
 from .interp import split_value as rt_split_value, combine_value as rt_combine_value   # noqa: F401
 from .host import wildcard
 from .parser import parse_statements
@@ -111,6 +111,13 @@ class Runtime(Interp):
             return self.fn_as_prop(name, fr)
         if f is None:
             raise XtError("expression: can't find function %s" % name)
+        if n == 'binarydecode':                    # the values go into the variables after the data
+            count, vals = binary_decode(args[0], args[1])
+            for s, val in zip(setters[2:], vals):
+                if s is None:
+                    self.cant_put()
+                s[1](val)
+            return count
         if n == 'matchtext':                       # captures go into the variables named after the pattern
             m = _re_search(args[1], args[0])
             if m:

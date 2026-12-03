@@ -516,3 +516,20 @@ put "E" into tOut
 else
 put "N" into tOut
 end if
+
+----
+put binaryDecode("H*", sha1Digest(textEncode("abc", "UTF-8")), tH) into tN
+put tN & "|" & tH & "|" into tOut
+put binaryDecode("H*", md5Digest("abc"), tH) into tN
+put tN & "|" & tH & "|" after tOut
+put binaryDecode("h*", "AB", tH) into tN
+put tN & "|" & tH & "|" after tOut
+put binaryDecode("H2H*", "ABC", tA, tB) into tN
+put tN & "|" & tA & "," & tB & "|" after tOut
+put binaryDecode("H3", "AB", tA) into tN
+put tN & "|" & tA & "|" after tOut
+put binaryDecode("H*", "", tA) into tN
+put tN & "|[" & tA & "]|" after tOut
+put binaryDecode("H", "A", tA) into tN
+put tN & "|" & tA & "|" after tOut
+put the length of sha1Digest("") & "|" & the length of md5Digest("") after tOut

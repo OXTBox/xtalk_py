@@ -285,7 +285,8 @@
   "put 1 into t[\"a\"]\nput 1 into t[\"b\"]\nput (\"b\" is among the keys of t) & \"|\" & (\"c\" is among the keys of t) & \"|\" & (\"b\" is not among the keys of t) into tOut": "true|false|false",
   "put 1 into a[1]\nput (a is empty) & \"|\" & (a is not empty) & \"|\" & (a = empty) & \"|\" & (a is \"x\") & \"|\" & (a <> empty) & \"|\" & (a & \"x\") & \"|\" & the length of a into tOut": "false|true|false|false|true|x|0",
   "put 1 into a[1]\ndelete variable a[1]\nput (a is empty) & \"|\" & (a = empty) into tOut": "true|true",
-  "put 1 into a[1]\nif a is empty then\nput \"E\" into tOut\nelse\nput \"N\" into tOut\nend if": "N"
+  "put 1 into a[1]\nif a is empty then\nput \"E\" into tOut\nelse\nput \"N\" into tOut\nend if": "N",
+  "put binaryDecode(\"H*\", sha1Digest(textEncode(\"abc\", \"UTF-8\")), tH) into tN\nput tN & \"|\" & tH & \"|\" into tOut\nput binaryDecode(\"H*\", md5Digest(\"abc\"), tH) into tN\nput tN & \"|\" & tH & \"|\" after tOut\nput binaryDecode(\"h*\", \"AB\", tH) into tN\nput tN & \"|\" & tH & \"|\" after tOut\nput binaryDecode(\"H2H*\", \"ABC\", tA, tB) into tN\nput tN & \"|\" & tA & \",\" & tB & \"|\" after tOut\nput binaryDecode(\"H3\", \"AB\", tA) into tN\nput tN & \"|\" & tA & \"|\" after tOut\nput binaryDecode(\"H*\", \"\", tA) into tN\nput tN & \"|[\" & tA & \"]|\" after tOut\nput binaryDecode(\"H\", \"A\", tA) into tN\nput tN & \"|\" & tA & \"|\" after tOut\nput the length of sha1Digest(\"\") & \"|\" & the length of md5Digest(\"\") after tOut": "1|a9993e364706816aba3e25717850c26c9cd0d89d|1|900150983cd24fb0d6963f7d28e17f72|1|1424|2|41,4243|1|414|0|[414]|1|4|20|16"
  },
  "lib": {
   "libraries/lib_bit.livecodescript": {

@@ -366,12 +366,12 @@ class FastGen(Gen):
               else self.ex(a) for i, a in enumerate(args)]
         if n in FRAME_FNS:
             return self.in_frame('rt.fn(fr, %s, [%s], [])' % (_r(name), ', '.join(ex)))
-        if n in self.info.byref_fns or (n == 'matchtext' and len(args) > 2):
+        if n in self.info.byref_fns or (n in ('matchtext', 'binarydecode') and len(args) > 2):
             # @ parameters / matchText captures: the values come back through rt.W, then into the variables
             if self.in_lambda:
                 raise NeedFrame('by-reference call inside sort by')
             reload = []
-            mt = n == 'matchtext'
+            mt = n in ('matchtext', 'binarydecode')
             setters = ['None' if mt and i < 2 else self.setter(a, reload, mt) for i, a in enumerate(args)]
             t = self.tmp('f')
             parts = ['(%s := rt.fn(fr, %s, [%s], [%s]))' % (t, _r(name), ', '.join(ex), ', '.join(setters))]

@@ -1199,6 +1199,11 @@ class Interp:
             return self.fn_as_prop(name, fr)
         if f is None:
             raise XtError("expression: can't find function %s" % name)
+        if n == 'binarydecode':                                # the values go into the variables after the data
+            count, vals = binary_decode(args[0], args[1])
+            for node, val in zip(e[2][2:], vals):
+                self.assign(node, val, 'into', fr)
+            return count
         if n == 'matchtext':                                   # captures go into the variables named after the pattern
             m = _re_search(args[1], args[0])
             if m:
@@ -1483,7 +1488,46 @@ def f_textencode(it, fr, x, enc='native'):
     return _t(x).encode(_ENC.get(_t(enc).lower(), 'utf-8'), 'replace').decode('latin-1')
 
 
+def _bytes(x):
+    """a value as bytes: binary is one char a byte (textEncode, binfile:); other text goes as UTF-8"""
+    t = _t(x)
+    try:
+        return t.encode('latin-1')
+    except UnicodeEncodeError:
+        return t.encode('utf-8')
+
+
+def f_digest(algo):
+    """sha1Digest / md5Digest: the digest as binary, one char a byte (measured 3 Dec: 20 and 16 long)"""
+    import hashlib
+    return lambda it, fr, x: hashlib.new(algo, _bytes(x)).digest().decode('latin-1')
+
+
+def binary_decode(fmt, data):
+    """binaryDecode(fmt, data, var...) -> (count, [values]): the values go into the variables, in order.
+    Built: h and H (hex digits, low / high half of each byte first; a count = that many digits, * = the rest).
+    Measured 3 Dec 2026: H* of sha1Digest("abc") = a9993e36..., h* of "AB" = 1424, H2H* of "ABC" = 41 and 4243
+    (count 2), H3 of "AB" = 414, H* of empty = 0 (the variable keeps its value), H of "A" = 4."""
+    b = _bytes(data)
+    pos, out = 0, []
+    for letter, count in re.findall(r'([A-Za-z])(\*|\d*)', _t(fmt)):
+        if letter not in 'hH':
+            raise XtError('binaryDecode: format %s is not built yet (h and H are)' % letter)
+        n = (len(b) - pos) * 2 if count == '*' else int(count or 1)
+        nb = (n + 1) // 2
+        if n == 0 or pos + nb > len(b):
+            break
+        hx = b[pos:pos + nb].hex()
+        if letter == 'h':
+            hx = ''.join(hx[i + 1] + hx[i] for i in range(0, len(hx), 2))
+        out.append(hx[:n])
+        pos += nb
+    return str(len(out)), out
+
+
 BUILTINS = {
+    'sha1digest': f_digest('sha1'), 'md5digest': f_digest('md5'),
+    'binarydecode': lambda it, fr, f_, d_, *r: binary_decode(f_, d_)[0],
     'baseconvert': f_baseconvert,
     'textdecode': f_textdecode, 'textencode': f_textencode,
     '$env': lambda it, fr, n: env_value(_t(n)),

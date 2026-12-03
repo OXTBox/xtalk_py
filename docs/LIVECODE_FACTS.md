@@ -640,3 +640,10 @@ script local; setIt's 42 went into its own handler variable. xtalk_py shares it 
 of the dataStrings), and `binaryEncode("f*", "1,2,3")` is an error. So a list of samples cannot become float bytes
 in one call: the xt3d bridge has `xt3d_SamplesToData` / `xt3d_DataToSamples` (round 11). xtalk_py has no
 binaryEncode / binaryDecode yet.
+
+## sha1Digest / md5Digest / binaryDecode "H" and "h" (measured 3 Dec 2026, 9.6.3 standalone through lcmcp)
+`sha1Digest` gives 20 bytes, `md5Digest` 16 (binary, one char a byte). `binaryDecode("H*", sha1Digest(textEncode("abc",
+"UTF-8")), tH)` returns 1 and tH = a9993e364706816aba3e25717850c26c9cd0d89d (lower case). `h*` puts the low half of
+each byte first ("AB" -> 1424). `H2H*` of "ABC" -> 2 values, 41 and 4243. `H3` of "AB" -> 414 (3 digits). `H*` of
+empty returns 0 and leaves the variable as it was. Built in xtalk_py (branch binary-digest): h and H only; other
+binaryDecode letters stop with "not built yet". (Priority Tube's stamp needs them: without them every move failed.)
