@@ -1988,4 +1988,242 @@ def xt3d_EndStencilClip(*a):
     return ''
 
 
+# ---- round 13 (x1-16): plain OpenGL (others/raylib_opengl_interop) and compute shaders (shaders_rlgl_compute).
+# pyray's raylib is an OpenGL 3.3 build like the bridge's: its rlLoadShaderBuffer... only log "SSBO not enabled".
+# As in xt3d_shim.c the GL calls are fetched from the driver (glfwGetProcAddress, through the raylib module), once
+# per context; compute needs a 4.3 window or the two ARB extensions (Mesa llvmpipe 4.5 and d3d12 4.6 both have it).
+def xt3d_glEnable(*a):
+    gl = _gl()
+    if ready() and gl:
+        gl.glEnable(I(_pad(a, 1)[0]) & 0xFFFFFFFF)
+    return ''
+
+
+def xt3d_glDisable(*a):
+    gl = _gl()
+    if ready() and gl:
+        gl.glDisable(I(_pad(a, 1)[0]) & 0xFFFFFFFF)
+    return ''
+
+
+def xt3d_glDrawArrays(*a):
+    a = _pad(a, 3)
+    gl = _gl()
+    first, count = I(a[1]), I(a[2])
+    if ready() and gl and first >= 0 and count > 0:
+        gl.glDrawArrays(I(a[0]) & 0xFFFFFFFF, first, count)
+    return ''
+
+
+def _gl_string(name):
+    import ctypes
+    gl = _gl()
+    if not gl:
+        return ''
+    gl.glGetString.restype = ctypes.c_char_p
+    v = gl.glGetString(name)
+    return v.decode('latin-1') if v else ''
+
+
+def xt3d_GLVersion(*a):
+    if not ready():
+        return ''
+    return '\n'.join(_gl_string(n) for n in (0x1F02, 0x1F01, 0x8B8C))
+
+
+_G43 = {'ctx': None, 'ok': False, 'f': {}}
+_G43_SIGS = {   # name: (result, arguments) as ctypes type names
+    'glCreateShader': ('c_uint', 'c_uint'), 'glShaderSource': (None, 'c_uint c_int c_void_p c_void_p'),
+    'glCompileShader': (None, 'c_uint'), 'glGetShaderiv': (None, 'c_uint c_uint c_void_p'),
+    'glGetShaderInfoLog': (None, 'c_uint c_int c_void_p c_char_p'), 'glDeleteShader': (None, 'c_uint'),
+    'glCreateProgram': ('c_uint', ''), 'glAttachShader': (None, 'c_uint c_uint'), 'glLinkProgram': (None, 'c_uint'),
+    'glGetProgramiv': (None, 'c_uint c_uint c_void_p'), 'glGetProgramInfoLog': (None, 'c_uint c_int c_void_p c_char_p'),
+    'glDeleteProgram': (None, 'c_uint'), 'glGenBuffers': (None, 'c_int c_void_p'),
+    'glBindBuffer': (None, 'c_uint c_uint'), 'glBufferData': (None, 'c_uint c_ssize_t c_void_p c_uint'),
+    'glBufferSubData': (None, 'c_uint c_ssize_t c_ssize_t c_void_p'),
+    'glGetBufferSubData': (None, 'c_uint c_ssize_t c_ssize_t c_void_p'), 'glDeleteBuffers': (None, 'c_int c_void_p'),
+    'glBindBufferBase': (None, 'c_uint c_uint c_uint'), 'glDispatchCompute': (None, 'c_uint c_uint c_uint'),
+    'glMemoryBarrier': (None, 'c_uint'), 'glGetStringi': ('c_char_p', 'c_uint c_uint'),
+}
+
+
+def _g43():
+    """the compute functions for the current context, or None (no window, or no compute)"""
+    import ctypes
+    if not ready():
+        return None
+    ctx = rl.glfwGetCurrentContext()
+    key = int(ffi.cast('uintptr_t', ctx))
+    if key and key == _G43['ctx']:
+        return _G43['f'] if _G43['ok'] else None
+    _G43.update(ctx=key, ok=False, f={})
+    if not key:
+        return None
+    maker = ctypes.WINFUNCTYPE if os.name == 'nt' else ctypes.CFUNCTYPE
+    for name, (res, args) in _G43_SIGS.items():
+        p = int(ffi.cast('uintptr_t', rl.glfwGetProcAddress(name.encode())))
+        if not p:
+            continue
+        types = [getattr(ctypes, t) for t in args.split()]
+        _G43['f'][name] = maker(getattr(ctypes, res) if res else None, *types)(p)
+    f = _G43['f']
+    ver = _gl_string(0x1F02)
+    m = re.match(r'(\d+)\.(\d+)', ver)
+    version = int(m.group(1)) * 10 + int(m.group(2)) if m else 0
+    compute = version >= 43
+    if not compute and 'glGetStringi' in f and _gl():
+        n = ctypes.c_int(0)
+        _gl().glGetIntegerv(0x821D, ctypes.byref(n))
+        ext = {f['glGetStringi'](0x1F03, i) for i in range(n.value)}
+        compute = b'GL_ARB_compute_shader' in ext and b'GL_ARB_shader_storage_buffer_object' in ext
+    _G43['ok'] = compute and all(n in f for n in _G43_SIGS if n != 'glGetStringi')
+    if not _G43['ok']:
+        rl.TraceLog(rl.LOG_WARNING, b'XT3D: compute shaders need OpenGL 4.3 (or its compute extensions)')
+    return f if _G43['ok'] else None
+
+
+def xt3d_ComputeSupported(*a):
+    return 'true' if _g43() else 'false'
+
+
+def xt3d_rlLoadShader(*a):
+    import ctypes
+    from ..values import to_text
+    a = _pad(a, 2)
+    f = _g43()
+    code = to_text(a[0])
+    if not f or not code:
+        return '0'
+    sid = f['glCreateShader'](I(a[1]) & 0xFFFFFFFF)
+    if not sid:
+        return '0'
+    src = ctypes.c_char_p(code.encode('utf-8'))
+    f['glShaderSource'](sid, 1, ctypes.byref(src), None)
+    f['glCompileShader'](sid)
+    ok = ctypes.c_int(0)
+    f['glGetShaderiv'](sid, 0x8B81, ctypes.byref(ok))
+    if not ok.value:
+        log = ctypes.create_string_buffer(1024)
+        f['glGetShaderInfoLog'](sid, 1023, None, log)
+        rl.TraceLog(rl.LOG_WARNING, b'SHADER: [ID %d] Failed to compile shader code: %s' % (sid, log.value.replace(b'%', b'%%')))
+        f['glDeleteShader'](sid)
+        return '0'
+    return str(sid)
+
+
+def xt3d_rlLoadShaderProgramCompute(*a):
+    import ctypes
+    f = _g43()
+    cs = I(_pad(a, 1)[0])
+    if not f or cs <= 0:
+        return '0'
+    prog = f['glCreateProgram']()
+    if not prog:
+        return '0'
+    f['glAttachShader'](prog, cs)
+    f['glLinkProgram'](prog)
+    ok = ctypes.c_int(0)
+    f['glGetProgramiv'](prog, 0x8B82, ctypes.byref(ok))
+    if not ok.value:
+        log = ctypes.create_string_buffer(1024)
+        f['glGetProgramInfoLog'](prog, 1023, None, log)
+        rl.TraceLog(rl.LOG_WARNING, b'SHADER: [ID %d] Failed to link compute program: %s' % (prog, log.value.replace(b'%', b'%%')))
+        f['glDeleteProgram'](prog)
+        return '0'
+    return str(prog)
+
+
+def xt3d_rlUnloadShader(*a):
+    f = _g43()
+    i = I(_pad(a, 1)[0])
+    if f and i > 0:
+        f['glDeleteShader'](i)
+    return ''
+
+
+def xt3d_rlUnloadShaderProgram(*a):
+    f = _g43()
+    i = I(_pad(a, 1)[0])
+    if f and i > 0:
+        f['glDeleteProgram'](i)
+    return ''
+
+
+def xt3d_rlComputeShaderDispatch(*a):
+    a = _pad(a, 3)
+    f = _g43()
+    x, y, z = (I(v) & 0xFFFFFFFF for v in a[:3])
+    if f and x and y and z:
+        f['glDispatchCompute'](x, y, z)
+        f['glMemoryBarrier'](0xFFFFFFFF)
+    return ''
+
+
+def xt3d_rlLoadShaderBuffer(*a):
+    import ctypes
+    a = _pad(a, 2)
+    f = _g43()
+    size, usage = I(a[0]), I(a[1])
+    if not f or size <= 0 or size > 256 * 1024 * 1024:
+        return '0'
+    zero = ctypes.create_string_buffer(size)
+    ssbo = ctypes.c_uint(0)
+    f['glGenBuffers'](1, ctypes.byref(ssbo))
+    f['glBindBuffer'](0x90D2, ssbo.value)
+    f['glBufferData'](0x90D2, size, zero, usage & 0xFFFFFFFF if usage else 0x88EA)
+    f['glBindBuffer'](0x90D2, 0)
+    return str(ssbo.value)
+
+
+def xt3d_rlUnloadShaderBuffer(*a):
+    import ctypes
+    f = _g43()
+    i = I(_pad(a, 1)[0])
+    if f and i > 0:
+        f['glDeleteBuffers'](1, ctypes.byref(ctypes.c_uint(i)))
+    return ''
+
+
+def xt3d_rlUpdateShaderBufferUInts(*a):
+    import ctypes
+    from ..values import to_text
+    a = _pad(a, 3)
+    f = _g43()
+    sid = I(a[0])
+    if not f or sid <= 0:
+        return '0'
+    vals = [int(v) & 0xFFFFFFFF for v in _floats(to_text(a[1]))]
+    if vals:
+        buf = (ctypes.c_uint * len(vals))(*vals)
+        f['glBindBuffer'](0x90D2, sid)
+        f['glBufferSubData'](0x90D2, I(a[2]) & 0xFFFFFFFF, len(vals) * 4, buf)
+        f['glBindBuffer'](0x90D2, 0)
+    return str(len(vals))
+
+
+def xt3d_rlReadShaderBufferUInts(*a):
+    import ctypes
+    a = _pad(a, 3)
+    f = _g43()
+    sid, n = I(a[0]), I(a[1])
+    BYTES['len'] = 0
+    if not f or sid <= 0 or n <= 0 or n > 4194304:
+        return ''
+    buf = (ctypes.c_uint * n)()
+    f['glBindBuffer'](0x90D2, sid)
+    f['glGetBufferSubData'](0x90D2, I(a[2]) & 0xFFFFFFFF, n * 4, buf)
+    f['glBindBuffer'](0x90D2, 0)
+    out = ','.join(str(v) for v in buf)
+    BYTES['len'] = len(out)
+    return out
+
+
+def xt3d_rlBindShaderBuffer(*a):
+    a = _pad(a, 2)
+    f = _g43()
+    if f:
+        f['glBindBufferBase'](0x90D2, I(a[1]) & 0xFFFFFFFF, I(a[0]) & 0xFFFFFFFF)
+    return ''
+
+
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}

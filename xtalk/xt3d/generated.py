@@ -855,20 +855,6 @@ def xt3d_SetAutomationEventBaseFrame(*a):
     rl.SetAutomationEventBaseFrame(I(a[0]))
     return ''
 
-def xt3d_StartAutomationEventRecording(*a):
-    """void StartAutomationEventRecording(void)"""
-    if not ready():
-        return ''
-    rl.StartAutomationEventRecording()
-    return ''
-
-def xt3d_StopAutomationEventRecording(*a):
-    """void StopAutomationEventRecording(void)"""
-    if not ready():
-        return ''
-    rl.StopAutomationEventRecording()
-    return ''
-
 def xt3d_IsKeyPressed(*a):
     """bool IsKeyPressed(int key)"""
     a = a + ('',) * (1 - len(a))
@@ -3352,6 +3338,14 @@ def xt3d_rlScalef(*a):
     rl.rlScalef(F(a[0]), F(a[1]), F(a[2]))
     return ''
 
+def xt3d_rlOrtho(*a):
+    """void rlOrtho(double left, double right, double bottom, double top, double znear, double zfar)"""
+    a = a + ('',) * (6 - len(a))
+    if not ready():
+        return ''
+    rl.rlOrtho(F(a[0]), F(a[1]), F(a[2]), F(a[3]), F(a[4]), F(a[5]))
+    return ''
+
 def xt3d_rlViewport(*a):
     """void rlViewport(int x, int y, int width, int height)"""
     a = a + ('',) * (4 - len(a))
@@ -3425,6 +3419,14 @@ def xt3d_rlColor4ub(*a):
     if not ready():
         return ''
     rl.rlColor4ub(I(a[0]), I(a[1]), I(a[2]), I(a[3]))
+    return ''
+
+def xt3d_rlColor3f(*a):
+    """void rlColor3f(float x, float y, float z)"""
+    a = a + ('',) * (3 - len(a))
+    if not ready():
+        return ''
+    rl.rlColor3f(F(a[0]), F(a[1]), F(a[2]))
     return ''
 
 def xt3d_rlColor4f(*a):
@@ -3683,6 +3685,28 @@ def xt3d_rlSetTexture(*a):
     rl.rlSetTexture(U(a[0]))
     return ''
 
+def xt3d_rlLoadVertexArray(*a):
+    """unsigned int rlLoadVertexArray(void)"""
+    if not ready():
+        return '0'
+    return str(int(rl.rlLoadVertexArray()))
+
+def xt3d_rlUnloadVertexArray(*a):
+    """void rlUnloadVertexArray(unsigned int vaoId)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlUnloadVertexArray(U(a[0]))
+    return ''
+
+def xt3d_rlUnloadVertexBuffer(*a):
+    """void rlUnloadVertexBuffer(unsigned int vboId)"""
+    a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
+    rl.rlUnloadVertexBuffer(U(a[0]))
+    return ''
+
 def xt3d_rlSetVertexAttribute(*a):
     """void rlSetVertexAttribute(unsigned int index, int compSize, int type, bool normalized, int stride, int offset)"""
     a = a + ('',) * (6 - len(a))
@@ -3778,6 +3802,14 @@ def xt3d_rlSetMatrixProjection(*a):
     if not ready():
         return ''
     rl.rlSetMatrixProjection(MX(F(a[0]), F(a[1]), F(a[2]), F(a[3]), F(a[4]), F(a[5]), F(a[6]), F(a[7]), F(a[8]), F(a[9]), F(a[10]), F(a[11]), F(a[12]), F(a[13]), F(a[14]), F(a[15])))
+    return ''
+
+def xt3d_rlSetMatrixModelview(*a):
+    """void rlSetMatrixModelview(Matrix view)"""
+    a = a + ('',) * (16 - len(a))
+    if not ready():
+        return ''
+    rl.rlSetMatrixModelview(MX(F(a[0]), F(a[1]), F(a[2]), F(a[3]), F(a[4]), F(a[5]), F(a[6]), F(a[7]), F(a[8]), F(a[9]), F(a[10]), F(a[11]), F(a[12]), F(a[13]), F(a[14]), F(a[15])))
     return ''
 
 def xt3d_rlLoadDrawCube(*a):
@@ -3924,8 +3956,6 @@ FUNCS = {
     'xt3d_getdirectoryfilecount': xt3d_GetDirectoryFileCount,
     'xt3d_getdirectoryfilecountex': xt3d_GetDirectoryFileCountEx,
     'xt3d_setautomationeventbaseframe': xt3d_SetAutomationEventBaseFrame,
-    'xt3d_startautomationeventrecording': xt3d_StartAutomationEventRecording,
-    'xt3d_stopautomationeventrecording': xt3d_StopAutomationEventRecording,
     'xt3d_iskeypressed': xt3d_IsKeyPressed,
     'xt3d_iskeypressedrepeat': xt3d_IsKeyPressedRepeat,
     'xt3d_iskeydown': xt3d_IsKeyDown,
@@ -4295,6 +4325,7 @@ FUNCS = {
     'xt3d_rltranslatef': xt3d_rlTranslatef,
     'xt3d_rlrotatef': xt3d_rlRotatef,
     'xt3d_rlscalef': xt3d_rlScalef,
+    'xt3d_rlortho': xt3d_rlOrtho,
     'xt3d_rlviewport': xt3d_rlViewport,
     'xt3d_rlgetculldistancenear': xt3d_rlGetCullDistanceNear,
     'xt3d_rlgetculldistancefar': xt3d_rlGetCullDistanceFar,
@@ -4305,6 +4336,7 @@ FUNCS = {
     'xt3d_rltexcoord2f': xt3d_rlTexCoord2f,
     'xt3d_rlnormal3f': xt3d_rlNormal3f,
     'xt3d_rlcolor4ub': xt3d_rlColor4ub,
+    'xt3d_rlcolor3f': xt3d_rlColor3f,
     'xt3d_rlcolor4f': xt3d_rlColor4f,
     'xt3d_rlenablevertexarray': xt3d_rlEnableVertexArray,
     'xt3d_rldisablevertexarray': xt3d_rlDisableVertexArray,
@@ -4340,6 +4372,9 @@ FUNCS = {
     'xt3d_rldrawrenderbatchactive': xt3d_rlDrawRenderBatchActive,
     'xt3d_rlcheckrenderbatchlimit': xt3d_rlCheckRenderBatchLimit,
     'xt3d_rlsettexture': xt3d_rlSetTexture,
+    'xt3d_rlloadvertexarray': xt3d_rlLoadVertexArray,
+    'xt3d_rlunloadvertexarray': xt3d_rlUnloadVertexArray,
+    'xt3d_rlunloadvertexbuffer': xt3d_rlUnloadVertexBuffer,
     'xt3d_rlsetvertexattribute': xt3d_rlSetVertexAttribute,
     'xt3d_rlloadtexturedepth': xt3d_rlLoadTextureDepth,
     'xt3d_rlunloadtexture': xt3d_rlUnloadTexture,
@@ -4353,6 +4388,7 @@ FUNCS = {
     'xt3d_rlgetmatrixmodelview': xt3d_rlGetMatrixModelview,
     'xt3d_rlgetmatrixprojection': xt3d_rlGetMatrixProjection,
     'xt3d_rlsetmatrixprojection': xt3d_rlSetMatrixProjection,
+    'xt3d_rlsetmatrixmodelview': xt3d_rlSetMatrixModelview,
     'xt3d_rlloaddrawcube': xt3d_rlLoadDrawCube,
     'xt3d_rlloaddrawquad': xt3d_rlLoadDrawQuad,
 }

@@ -92,7 +92,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''          # the example's answer dialogs (no extension...) say nothing here
     E = interp.EXTERNALS
-    real = {k: E[k] for k in ('xt3d_initwindow', 'xt3d_clearwindowstate', 'xt3d_setwindowstate',
+    real = {k: E[k] for k in ('xt3d_initwindow', 'xt3d_swapscreenbuffer', 'xt3d_clearwindowstate', 'xt3d_setwindowstate',
                               'xt3d_enddrawing', 'xt3d_iskeydown', 'xt3d_iskeypressed', 'xt3d_iskeyreleased',
                               'xt3d_iskeyup', 'xt3d_getmousex', 'xt3d_getmousey', 'xt3d_getmouseposition',
                               'xt3d_ismousebuttondown', 'xt3d_ismousebuttonpressed', 'xt3d_ismousebuttonreleased',
@@ -116,7 +116,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
             return fn(str(flags)) if flags else ''
         return f
 
-    def end_drawing(*a):
+    def snap():
         if state['frame'] in snaps and xt3d.ready():
             rl.rlDrawRenderBatchActive()       # raylib holds shapes and text in a batch until the frame ends
             img = rl.LoadImageFromScreen()
@@ -124,7 +124,14 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
             rl.ExportImage(img, path.encode())
             rl.UnloadImage(img)
             state['saved'].append(path)
+
+    def end_drawing(*a):
+        snap()
         return real['xt3d_enddrawing'](*a)
+
+    def swap_buffer(*a):                       # others/rlgl_standalone shows its frames itself (no EndDrawing)
+        snap()
+        return real['xt3d_swapscreenbuffer'](*a)
 
     def key_q(kind):
         def f(*a):
@@ -157,6 +164,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
         if k in real:
             E[k] = strip_hidden(real[k])
     E['xt3d_enddrawing'] = end_drawing
+    E['xt3d_swapscreenbuffer'] = swap_buffer
     E['xt3d_iskeydown'], E['xt3d_iskeyup'] = key_q('down'), key_q('up')
     E['xt3d_iskeypressed'], E['xt3d_iskeyreleased'] = key_q('pressed'), key_q('released')
     E['xt3d_getmousex'] = lambda *a: str(state['mouse'][0])
