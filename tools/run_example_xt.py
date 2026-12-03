@@ -77,7 +77,7 @@ def make_harvest(src, folder):
 
 def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, wheel=(), typed=(), drops=(), grab=None):
     """one example: answers a dict (frames run, errors, pictures saved, ms a frame, the window's size).
-    grab: grab(frame, rl) is called at the end of every drawn frame, the frame's shapes flushed (tools/gif_gallery.py)"""
+    grab: grab(frame, rl) is called at the end of every drawn frame, the frame's shapes flushed (LIB_GIF/python/gif_log.py, the GIF Log maker)"""
     from xtalk.interp import Interp
     from xtalk import interp
     from xtalk.stack import StackRuntime
