@@ -8,7 +8,7 @@ import re
 from .values import XtError
 
 CHUNKS = {'char': 'char', 'chars': 'char', 'character': 'char', 'characters': 'char',
-          'byte': 'char', 'bytes': 'char',
+          'byte': 'char', 'bytes': 'char', 'codepoint': 'char', 'codepoints': 'char',   # chars are code points here
           'word': 'word', 'words': 'word', 'item': 'item', 'items': 'item', 'line': 'line', 'lines': 'line'}
 ORDINALS = {'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5, 'sixth': 6, 'seventh': 7,
             'eighth': 8, 'ninth': 9, 'tenth': 10, 'last': -1, 'middle': 0, 'any': 0}

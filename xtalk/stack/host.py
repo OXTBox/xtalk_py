@@ -649,6 +649,10 @@ class StackHost(Host):
             return 'stack "%s"' % rt.default_stack.name
         if p == 'defaultstack':                # stack "Name" (measured 25 Nov, twice: the short name of it is the
             return 'stack "%s"' % rt.default_stack.name    # name; the short name of a bare name is an error)
+        if p == 'mousestack':                  # the stack under the mouse: ours (one window; outside it: empty)
+            w, h = rt.default_stack.width, rt.default_stack.height
+            x, y = rt.mouse
+            return rt.default_stack.name if 0 <= x < int(w or 0) and 0 <= y < int(h or 0) else ''
         if p in ('files', 'folders', 'detailed files', 'detailed folders'):   # of the defaultFolder
             return self.list_dir(p.split()[-1], detailed=p.startswith('detailed'))
         if p == 'mouseloc':

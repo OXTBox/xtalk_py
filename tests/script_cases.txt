@@ -533,3 +533,6 @@ put tN & "|[" & tA & "]|" after tOut
 put binaryDecode("H", "A", tA) into tN
 put tN & "|" & tA & "|" after tOut
 put the length of sha1Digest("") & "|" & the length of md5Digest("") after tOut
+----
+put "a" & numToCodepoint(50883) & "b" into t
+put codepoint 2 of t & "|" & the number of codepoints of t & "|" & codepointToNum(codepoint 2 of t) & "|" & codepoint 2 to 3 of t & "|" & (codepoint 1 of empty) & "|" & the number of codepoints in "xyz" into tOut

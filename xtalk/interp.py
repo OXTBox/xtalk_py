@@ -951,7 +951,7 @@ class Interp:
 
     MAY_BE_EMPTY = {'keysdown', 'pendingmessages', 'frontscripts', 'backscripts', 'focusedobject', 'selection', 'selectedtext', 'selectedfield', 'selectedline', 'selectedchunk',
                     'target', 'mousecontrol', 'clicktext', 'clickline', 'clickchunk', 'clickfield', 'foundtext',
-                    'stacksinuse', 'loadedextensions', 'clipboard'}
+                    'stacksinuse', 'loadedextensions', 'clipboard', 'files', 'detailed files', 'folders', 'detailed folders', 'mousestack'}
 
     def e_idx(self, e, fr):
         if self.getvar_arr(fr, e[1]) is None:

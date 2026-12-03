@@ -656,3 +656,9 @@ binaryDecode letters stop with "not built yet". (Priority Tube's stamp needs the
 digits and . - _ * ; a space is +; the rest is %XX of its byte in upper case (é = %E9). `urlDecode` "%C3%A9" is 2
 chars (bytes, not UTF-8 decoded). Built in xtalk_py (branch binary-digest): Comfy Games reads its games through them;
 LIB_EMITTERS reads `the files`.
+
+## codepoint chunks (measured 3 Dec 2026)
+With t = "a" & numToCodepoint(50883) & "b": `codepoint 2 of t` = 웃, `the number of codepoints of t` = 3,
+`codepoint 2 to 3 of t` = 웃b, `codepoint 1 of empty` = empty. xtalk_py's chars are code points already, so
+codepoint(s) is the char chunk (LIB_UNICODE's Unicode.Code needs it). `the mouseStack` (not measured, Dictionary):
+the stack under the mouse; xtalk_py: ours when the mouse is inside its window, else empty (BitEditor reads it).
