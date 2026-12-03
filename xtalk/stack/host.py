@@ -666,7 +666,7 @@ class StackHost(Host):
             return 'down' if rt.button_down else 'up'
         if p in ('screenpixelscale', 'screenpixelscales'):   # WSLg draws our window unscaled: one unit, one pixel
             return '1'
-        if p == 'screenrect':
+        if p in ('screenrect', 'screenrects'):  # the screenRects: one line a monitor (his one screen)
             return '0,0,1536,864'
         if p == 'screenloc':                   # the middle of the screenRect (the xt3d bench centres itself, x1-04)
             return '768,432'
