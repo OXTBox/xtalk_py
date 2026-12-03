@@ -649,6 +649,8 @@ class StackHost(Host):
             return 'stack "%s"' % rt.default_stack.name
         if p == 'defaultstack':                # stack "Name" (measured 25 Nov, twice: the short name of it is the
             return 'stack "%s"' % rt.default_stack.name    # name; the short name of a bare name is an error)
+        if p in ('files', 'folders', 'detailed files', 'detailed folders'):   # of the defaultFolder
+            return self.list_dir(p.split()[-1], detailed=p.startswith('detailed'))
         if p == 'mouseloc':
             return '%d,%d' % rt.mouse
         if p in ('mouseh', 'mousev'):
@@ -1545,16 +1547,36 @@ class StackHost(Host):
             return '/mnt/%s/%s' % (m.group(1).lower(), m.group(2))
         return p
 
-    def list_dir(self, kind, path=None):
-        """files() / folders(): the names in the defaultFolder (or path), one a line; folders() starts with .."""
+    def list_dir(self, kind, path=None, detailed=False):
+        """files() / folders(): the names in the defaultFolder (or path), one a line; folders() starts with ..
+        detailed (the detailed files, measured 3 Dec 2026 on Windows): urlEncoded name, size (a folder: 0), resource
+        size (empty), creation, modified, accessed (seconds), backup, owner, group (empty), 777, file type (empty);
+        the detailed folders: .. alone on the first line"""
         d = self.real_path(path) if path else self.default_folder
         try:
             names = sorted(os.listdir(d), key=str.lower)
         except OSError:
             return ''
         if kind == 'files':
-            return '\n'.join(n for n in names if os.path.isfile(os.path.join(d, n)))
-        return '\n'.join(['..'] + [n for n in names if os.path.isdir(os.path.join(d, n))])
+            names = [n for n in names if os.path.isfile(os.path.join(d, n))]
+        else:
+            names = ['..'] + [n for n in names if os.path.isdir(os.path.join(d, n))]
+        if not detailed:
+            return '\n'.join(names)
+        from ..interp import url_encode
+        out = []
+        for n in names:
+            if n == '..':                      # the parent folder: its name only (measured)
+                out.append(n)
+                continue
+            try:
+                st = os.stat(os.path.join(d, n))
+            except OSError:
+                continue
+            size = st.st_size if kind == 'files' else 0
+            out.append('%s,%d,,%d,%d,%d,,,,777,' % (url_encode(n), size, int(st.st_mtime), int(st.st_mtime),
+                                                     int(st.st_atime)))
+        return '\n'.join(out)
 
     def xt3d_write_path(self, p):
         """where an xt3d call (ExportImage, RenderTextureExport...) writes p: its folder made first when it is the

@@ -1525,7 +1525,28 @@ def binary_decode(fmt, data):
     return str(len(out)), out
 
 
+def url_encode(x):
+    """measured 3 Dec 2026: letters, digits and . - _ * stay; a space is +; the rest %XX of its byte (upper case),
+    é = %E9 (one byte, the native encoding)"""
+    out = []
+    for c in _t(x):
+        if (c.isascii() and c.isalnum()) or c in '.-_*':
+            out.append(c)
+        elif c == ' ':
+            out.append('+')
+        else:
+            out.extend('%%%02X' % b for b in _bytes(c))
+    return ''.join(out)
+
+
+def url_decode(x):
+    """+ is a space, %XX the byte (one char a byte: %C3%A9 is 2 chars). A bad escape is kept as it is (LiveCode
+    gives odd chars for one: not copied)"""
+    return re.sub(r'%([0-9A-Fa-f]{2})', lambda m: chr(int(m.group(1), 16)), _t(x).replace('+', ' '))
+
+
 BUILTINS = {
+    'urlencode': lambda it, fr, x: url_encode(x), 'urldecode': lambda it, fr, x: url_decode(x),
     'sha1digest': f_digest('sha1'), 'md5digest': f_digest('md5'),
     'binarydecode': lambda it, fr, f_, d_, *r: binary_decode(f_, d_)[0],
     'baseconvert': f_baseconvert,

@@ -647,3 +647,12 @@ binaryEncode / binaryDecode yet.
 each byte first ("AB" -> 1424). `H2H*` of "ABC" -> 2 values, 41 and 4243. `H3` of "AB" -> 414 (3 digits). `H*` of
 empty returns 0 and leaves the variable as it was. Built in xtalk_py (branch binary-digest): h and H only; other
 binaryDecode letters stop with "not built yet". (Priority Tube's stamp needs them: without them every move failed.)
+
+## the files / the detailed files, urlEncode / urlDecode (measured 3 Dec 2026, 9.6.3 standalone on Windows)
+`the detailed files` of the defaultFolder: one line a file, `urlEncoded name,size,,creation,modified,accessed,,,,777,`
+(resource size, backup, owner, group and file type empty; seconds). `the detailed folders`: `..` alone first, then
+`name,0,,...`. Over \\wsl$ the creation date equals the modified date. Order: over \\wsl$ LiveCode gave Z.txt before
+"a b.txt" (the share's own order); xtalk_py keeps its case-blind order (a Windows disk's). `urlEncode` keeps letters,
+digits and . - _ * ; a space is +; the rest is %XX of its byte in upper case (é = %E9). `urlDecode` "%C3%A9" is 2
+chars (bytes, not UTF-8 decoded). Built in xtalk_py (branch binary-digest): Comfy Games reads its games through them;
+LIB_EMITTERS reads `the files`.

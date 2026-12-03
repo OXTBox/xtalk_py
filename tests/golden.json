@@ -189,7 +189,9 @@
   "the length of \"abc\" ^ 2": "9",
   "word 2 of \"1 5\" ^ 2": "25",
   "the abs of -3 ^ 2": "9",
-  "item 1 of -3 ^ 2": "9"
+  "item 1 of -3 ^ 2": "9",
+  "urlEncode(\"a b.c-d_e~f*g/h:i+j%k&é\")": "a+b.c-d_e%7Ef*g%2Fh%3Ai%2Bj%25k%26%E9",
+  "urlDecode(\"a+b%2Ec%41\") & \"|\" & the length of urlDecode(\"%C3%A9\")": "a b.cA|2"
  },
  "script": {
   "put \"a,b,c\" into t\nput \"X\" into item 2 of t\nput t into tOut": "a,X,c",

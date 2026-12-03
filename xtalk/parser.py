@@ -22,7 +22,7 @@ PREPS = {'to', 'in', 'of', 'with', 'into', 'from', 'by', 'at', 'for', 'after', '
 KNOWN_PROPS = {'width', 'height', 'left', 'right', 'top', 'bottom', 'loc', 'location', 'rect', 'name', 'id', 'label',
                'text', 'visible', 'style', 'topleft', 'bottomright', 'script', 'hilite', 'enabled', 'number',
                'foregroundcolor', 'backgroundcolor', 'selectedline', 'imagedata', 'rotation', 'opaque'}
-PROP_ADJ = {'short', 'long', 'abbreviated', 'abbrev', 'effective', 'default', 'system', 'internet'}
+PROP_ADJ = {'short', 'long', 'abbreviated', 'abbrev', 'effective', 'default', 'system', 'internet', 'detailed'}
 CONSTANTS = {'empty', 'true', 'false', 'space', 'comma', 'return', 'cr', 'lf', 'quote', 'tab', 'pi',
              'colon', 'slash', 'backslash', 'null', 'zero', 'one', 'two', 'three', 'four',
              'five', 'six', 'seven', 'eight', 'nine', 'ten', 'formfeed', 'crlf', 'linefeed', 'eof'}
