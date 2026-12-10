@@ -291,7 +291,7 @@ def _is_true(v):
 
 # xbGameModel / xbGameFill stand in for the engine's Vibe.Mesh + Mesh.Get: checked per call (rt.native_trusted
 # of the script that answers Vibe.Mesh), since that is another script
-SIGS = {'xbdrawgame': 'f3bf03ef86ea', 'xbgamemodel': '0fe4407cf0fd', 'xbgamefill': '428e303a965b'}   # the xTalk it was written from (tools/native_sigs.py)
+SIGS = {'xbdrawgame': 'd6c578b6f379', 'xbgamemodel': '0fe4407cf0fd', 'xbgamefill': '428e303a965b'}   # the xTalk it was written from (tools/native_sigs.py)
 
 HANDLERS = {
     'xbdrawgame': xb_draw_game,
