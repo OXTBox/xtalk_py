@@ -181,12 +181,11 @@ def xb_draw_game(rt, fr):
         last = X['xt3d_drawtext'](txt, 10.0 * t_k, (vhn - 28.0) * t_k, 16.0 * t_k,
                                   120.0, 120.0, 120.0, 255.0)
     X['xt3d_endtexturemode']()
-    X['xt3d_begintexturemode'](S['starget'])
-    X['xt3d_drawtexturepro'](S['sbigtexture'], 0.0, 0.0, vwn * t_k, -(vhn * t_k), 0.0, 0.0, vw, vh,
-                             0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 255.0)
-    last = X['xt3d_endtexturemode']()
-    rt.result = to_text(last)
-    if _direct(rt, view, S['starget'], S.get('sbig')):
+    # the shrink into sTarget is the bench's own xbShrink (the neon glow pass, tube f1-06): one source for both
+    how = to_text(rt.fn(fr, 'xbShrink', [frame.get('background', '')], []))
+    rt.result = ''
+    # neon: the glow is only in sTarget, so a window scaled up shows sTarget, not the sharp sBig
+    if _direct(rt, view, S['starget'], None if how == 'neon' else S.get('sbig')):
         return ''
     data = rt.fn(fr, 'xt3d_RenderTextureImageData', [S['starget']], [])
     rt.host.set_prop(view, 'imagedata', rt.setprop_value(data, True), None)
