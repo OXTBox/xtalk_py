@@ -19,6 +19,20 @@ def check(name, got, want):
 
 rt = StackRuntime(os.path.join(ROOT, 'tests/stacks/mini'), files_dir=os.path.join(ROOT, 'run_files', 'test'))
 rt.open()
+# delete file (10 Dec 2026): the sandbox copy goes; a real file of that name stays, unseen by this run
+import tempfile                                                                                # noqa: E402
+_real = os.path.join(tempfile.mkdtemp(), 'keep.txt')
+open(_real, 'w').write('real')
+rt.G['gf'] = _real
+rt.run('global gf\nput "mine" into URL ("binfile:" & gf)')
+check('delete file: the sandbox copy is read', rt.eval('URL ("binfile:%s")' % _real), 'mine')
+for _form in ('delete file gf', 'delete file (gf & "")'):
+    rt.run('global gf\n' + _form)
+    check(_form + ': gone for this run', rt.eval('(there is a file "%s") & URL ("binfile:%s")' % (_real, _real)), 'false')
+check('delete file: the real file is still there', open(_real).read(), 'real')
+rt.run('global gf\nput "again" into URL ("binfile:" & gf)')
+check('delete file: written again, seen again', rt.eval('(there is a file "%s") & URL ("binfile:%s")' % (_real, _real)), 'trueagain')
+rt.run('global gf\ndelete file gf')
 rt.run('set the width of graphic "G" to 50')
 check('width keeps the centre', rt.get('graphic "G"', 'rect'), '35,10,85,60')
 rt.run('set the left of graphic "G" to 0')

@@ -85,6 +85,9 @@ class Host:
             return open(path, encoding='utf-8', errors='replace').read()
         return ''
 
+    def delete_file(self, path):
+        self.files.pop(path, None)
+
     def write_url(self, kind, ref, text):
         path = ref[5:] if ref.lower().startswith('file:') else ref
         self.files[path] = text
