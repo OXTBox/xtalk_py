@@ -262,6 +262,8 @@ class Gen:
                 _r(kind), c, self.pos(a), 'None' if b is None else self.pos(b)), 'keep' if inner[0] == 'obj' else 'into'))
         elif t[0] == 'obj':
             self.emit(ind, 'rt.host.delete_obj(%s)' % self.desc(t))
+        elif t[0] == 'url' and t[1].lower() in ('file', 'binfile'):
+            self.emit(ind, 'rt.host.delete_file(to_text(%s))' % self.ex(t[2]))
         else:
             self.emit(ind, 'raise XtError("delete: can\'t delete that")')
 

@@ -365,6 +365,9 @@ class Interp:
         if t[0] == 'obj':
             self.host.delete_obj(self.desc(t, fr))
             return
+        if t[0] == 'url' and t[1].lower() in ('file', 'binfile'):
+            self.host.delete_file(to_text(self.ev(t[2], fr)))
+            return
         raise XtError("delete: can't delete that")
 
     def x_create(self, st, fr):

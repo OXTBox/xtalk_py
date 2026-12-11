@@ -161,6 +161,7 @@ class StackHost(Host):
         super().__init__()
         self.rt = rt
         self.real_files = True
+        self.gone = set()            # files `delete file` took away in a sandboxed run: delete_file
         self.folders = {}            # specialFolderPath name (lower) -> folder, set by the runtime
         try:                         # xt3d calls that open files take the script's paths (C:/xt3d/...) as LiveCode
             from .. import xt3d      # does: read where they are, written where this runtime writes (x1-04)
@@ -589,7 +590,8 @@ class StackHost(Host):
                 path = os.path.join(self.default_folder, path)
             test = os.path.isfile if m.group(1).lower() == 'file' else os.path.isdir
             # a file this run wrote lives in the sandbox copy (as read_url sees it): there is a file then too
-            return test(path) or test(self.write_path(path))
+            wp = self.write_path(path)
+            return test(wp) or (os.path.abspath(wp) not in self.gone and test(path))
         return self.resolve(desc, must=False) is not None
 
     def count(self, kind, parent):
@@ -1385,7 +1387,7 @@ class StackHost(Host):
         if name == 'open':
             mode = next((w for w in words if w in ('read', 'write', 'append', 'update')), 'update')
             wp = self.write_path(real)
-            src = wp if os.path.exists(wp) else real
+            src = wp if os.path.exists(wp) or os.path.abspath(wp) in self.gone else real
             if mode == 'read':
                 if not os.path.isfile(src):
                     return "can't open that file"
@@ -1638,12 +1640,27 @@ class StackHost(Host):
         sp = self.write_path(p)                # written here before: the sandbox copy is the file now (copy on
         if os.path.exists(sp):                 # write), so `put x after URL "file:..."` adds instead of replacing
             p = sp
+        elif os.path.abspath(sp) in self.gone:
+            return ''                          # this run deleted it
         if not os.path.exists(p):
             return ''
         if kind == 'binfile':                  # one char a byte (measured 25 Nov: a 6-byte UTF-8 file is 6 long)
             return open(p, 'rb').read().decode('latin-1')
         # file: is UTF-8 text here; LiveCode gives one char a byte there too (also 6): NOT the same yet
         return open(p, encoding='utf-8', errors='replace').read()
+
+    def delete_file(self, path):
+        """delete file "x" (10 Dec, LIB_CONFIG's Config.Clear): in the owner's own window the file goes, as in
+        LiveCode. In tests and surveys only the sandbox's copy is removed; a real file of that name stays where it
+        is, and this run no longer sees it (self.gone) until it writes it again"""
+        p = self.real_path(path)
+        if not os.path.isabs(p):
+            p = os.path.join(self.default_folder, p)
+        wp = self.write_path(p)
+        if os.path.isfile(wp):
+            os.remove(wp)
+        if not getattr(self.rt, 'real_app', False):
+            self.gone.add(os.path.abspath(wp))
 
     def write_url(self, kind, ref, text):
         """a real window writes the real file (owner 26 Nov: "as if they are real apps"); tests and surveys
