@@ -33,6 +33,11 @@ check('delete file: the real file is still there', open(_real).read(), 'real')
 rt.run('global gf\nput "again" into URL ("binfile:" & gf)')
 check('delete file: written again, seen again', rt.eval('(there is a file "%s") & URL ("binfile:%s")' % (_real, _real)), 'trueagain')
 rt.run('global gf\ndelete file gf')
+rt.real_app = True                      # the owner's own window: the file really goes
+rt.run('global gf\ndelete file gf')
+check('delete file in a real app window: the file is gone', os.path.exists(_real), False)
+rt.real_app = False
+rt.host.gone.clear()
 rt.run('set the width of graphic "G" to 50')
 check('width keeps the centre', rt.get('graphic "G"', 'rect'), '35,10,85,60')
 rt.run('set the left of graphic "G" to 0')
