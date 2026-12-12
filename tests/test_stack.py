@@ -960,6 +960,35 @@ rt.G['glog'] = ''
 rt.run('go card "A"')
 check('a script error does not leave the messages locked', rt.G['glog'], 'closeCard@B preOpenCard@A openCard@A ')
 
+# f1-13 (BitEditor's glyph list, ISSUES 0049): a picture in place of a char. Measured 12 Dec 2026 in 9.6.3
+rt = two_cards(logging_script())
+rt.open()
+rt.run('create image "Pic"\nset the rect of image "Pic" to 0,0,16,16\ncreate field "L"\nset the rect of field "L" to 10,60,310,260\n'
+       'set the text of field "L" to "065  A  *  letter A" & cr & "066  B  *  letter B"\n'
+       'set the imageSource of char 9 of line 2 of field "L" to the short id of image "Pic"')
+_f = rt.obj('field "L"')
+_at = _f.text.index('*', 20)
+_char = lambda i: rt.text_width(_f, i, i + 1)                                                 # noqa: E731
+check('imageSource: the char is as wide as its picture, the others as before, its text stays',
+      (_char(_at), _char(_f.text.index('*')) == rt.measure(_f, '*', None), rt.eval('char 9 of line 2 of field "L"')), (16, True, '*'))
+rt.run('put "x" before field "L"')
+check('imageSource: it moves with its char',
+      rt.eval('the imageSource of char 9 of line 2 of field "L" & "," & (the imageSource of char 8 of line 2 of field "L" is empty)'),
+      rt.eval('the short id of image "Pic" & ",true"'))
+check('... and is found at its new place', _char(_at + 1), 16)
+rt.run('set the imageSource of char 9 of line 1 of field "L" to 99999')
+check('imageSource: an id no image has: kept, the char shows', (rt.eval('the imageSource of char 9 of line 1 of field "L"'),
+      _char(8) == rt.measure(_f, _f.text[8], None)), ('99999', True))
+rt.run('set the textSize of field "L" to 10\nset the textHeight of field "L" to 24')
+check('the textHeight a script sets is the line height (it was kept, not used)',
+      (rt.field_metrics(_f)[1], rt.eval('the textHeight of field "L"')), (24, '24'))
+rt.run('set the textHeight of field "L" to empty')
+check('... emptied: the size rules again', rt.field_metrics(_f)[1], 13)
+rt.run('delete image "Pic"')
+check('imageSource: its image deleted: the char shows', _char(_at + 1) == rt.measure(_f, '*', None), True)
+rt.run('set the text of field "L" to the text of field "L"')
+check('imageSource: new text has no pictures', _f.image_sources, {})
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 

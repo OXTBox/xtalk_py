@@ -125,6 +125,7 @@ class Obj:
         self.rect = [int(round(x)) for x in node.get('rect', [0, 0, 0, 0])]
         self.text = node.get('text', '')
         self.styles = None          # a field's styled text: one style per character (styled.py), None = plain
+        self.image_sources = {}     # a field's pictures: char offset -> image id, drawn in place of the char
         if node.get('htmlText'):
             t, st = from_html(node['htmlText'])
             if t == self.text:

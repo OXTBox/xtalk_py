@@ -265,6 +265,7 @@ class StackRuntime:
         self.passed_off = False
         self.measure = lambda o, s, st=None: len(s) * 7     # text width (a style run); the window puts in the real font's
         self.measure_key = 'plain'     # which measure the cached rows were made with
+        self._images = {}              # (id(stack), image id) -> the image a field's imageSource names
         self._rows = {}                # id(field) -> (key, rows): the layout, made again when its key changes
         self.start_programs = True     # False: shell() only notes the script (the survey: no windows pop up)
         self.not_started = []          # the scripts shell() would have started
@@ -942,8 +943,35 @@ class StackRuntime:
 
     # ---- the layout: one rule for drawing, clicks, scrolling and the caret
     def text_width(self, o, a, b):
-        """the width of characters a..b of field o, run by run in their own styles"""
-        return sum(self.measure(o, o.text[i:j], st) for i, j, st in styled.runs(o.text, o.styles, a, b))
+        """the width of characters a..b of field o, run by run in their own styles; a char with an imageSource is
+        as wide as its picture (measured 12 Dec)"""
+        return sum(self.measure(o, o.text[i:j], st) if img is None else img.width
+                   for i, j, st, img in self.field_pieces(o, a, b))
+
+    def field_pieces(self, o, a, b):
+        """characters a..b of field o split into (start, end, style, None), and (i, i + 1, style, image) for a char
+        that shows a picture. An id no image has: the char itself shows (measured 12 Dec)"""
+        out, srcs = [], o.image_sources
+        for i, j, st in styled.runs(o.text, o.styles, a, b):
+            for p in sorted(k for k in srcs if i <= k < j) if srcs else ():
+                img = self.image_of_id(o.stack, srcs[p])
+                if img is not None:
+                    if p > i:
+                        out.append((i, p, st, None))
+                    out.append((p, p + 1, st, img))
+                    i = p + 1
+            if i < j:
+                out.append((i, j, st, None))
+        return out
+
+    def image_of_id(self, st, v):
+        """the image with id v in the stack (any card), else None"""
+        key = (id(st), str(v))
+        img = self._images.get(key)
+        if img is None or img not in img.parent.children or str(img.id) != key[1]:
+            img = next((c for card in st.children for c in card.flat() if c.type == 'image' and str(c.id) == key[1]), None)
+            self._images[key] = img
+        return img
 
     def field_rows(self, o):
         """field o as drawn: rows (line number, first char, end char); a line wraps at spaces to the field's
@@ -951,7 +979,7 @@ class StackRuntime:
         size, lh, m, scroll, sbw = self.field_metrics(o)
         wrap = self.host.obj_prop(o, 'dontwrap') != 'true'
         avail = o.width - m - 4 - sbw
-        key = (o.text, id(o.styles), avail, size, wrap, self.measure_key)
+        key = (o.text, id(o.styles), avail, size, wrap, self.measure_key, o.image_sources)
         c = self._rows.get(id(o))
         if c is not None and c[0] == key:
             return c[1]

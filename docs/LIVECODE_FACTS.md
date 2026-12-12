@@ -690,3 +690,13 @@ setProp / getProp handlers (the property itself is set and read). **What still a
 
 `create card` unlocked: closeCard (old), preOpenCard, openCard, then newCard (new). xtalk_py sends no new... /
 delete... messages, no focusOut and runs no setProp / getProp handlers yet.
+
+## imageSource of a char in a field (measured 12 Dec 2026, 9.6.3 standalone, Consolas; f1-13, ISSUES 0049)
+- The char takes the **picture's width**; the chars after it move. The text keeps the char (`*`), `the imageSource`
+  reads the id back, htmlText shows `<img src="1003" char="*">`.
+- **It moves with its char** (`put "x" before field`); `set the text of field` drops it. An id no image has is kept and
+  read back, the char itself shows.
+- **fixedLineHeight true**: the line height stays. The picture's foot is 5 px over the line's bottom (4 px in size 9;
+  sizes 9, 10, 11, 12, 14; textHeight unset, 18 and 24); a taller picture runs up over the line above, cut off only at the field.
+- **fixedLineHeight false**: the line grows to the picture's height + 7 (size 9) or + 8 (sizes 10 to 14). NOT done in
+  xtalk_py (one line height for the whole field), nor the `<img>` in htmlText.

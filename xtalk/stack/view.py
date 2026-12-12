@@ -914,7 +914,11 @@ class View:
                 if lit:
                     rl.draw_rectangle(int(rc.x + 1), int(y), int(rc.width - 2 - sbw), int(lh), rl.Color(0, 120, 215, 255))
                 x = x0 + self.row_shift(o, rc, a, b, m, sbw)
-                for i, j, st in styled.runs(o.text, o.styles, a, b):
+                for i, j, st, img in rt.field_pieces(o, a, b):
+                    if img is not None:
+                        self.draw_char_image(img, x, y + lh, st[2] or size)
+                        x += img.width
+                        continue
                     piece = o.text[i:j]
                     w = self.measure(o, piece, size, st)
                     if st[4] and not lit:
@@ -939,6 +943,17 @@ class View:
                 th = max(12, tr.height * rc.height / total)
                 ty = tr.y + (tr.height - th) * min(1, scroll / max(1, total - rc.height))
                 rl.draw_rectangle_rec(rl.Rectangle(tr.x + 3, ty, sbw - 6, th), rl.Color(193, 193, 193, 255))
+
+    def draw_char_image(self, img, x, bottom, size):
+        """a char's imageSource: its picture in the image's own size, its foot 5 pixels over the line's bottom (4 in
+        size 9), cut off at the field's edge, not at the line's. Measured 12 Dec, Consolas 9 to 14 with a fixed line
+        height; with fixedLineHeight false LiveCode makes the line taller, which we do not yet"""
+        tex = self.texture(img)
+        if tex is None:
+            return
+        w, h = img.width, img.height
+        rl.draw_texture_pro(tex, rl.Rectangle(0, 0, tex.width, tex.height),
+                            rl.Rectangle(int(x), int(bottom) - (4 if size <= 9 else 5) - h, w, h), rl.Vector2(0, 0), 0, rl.WHITE)
 
     def row_shift(self, o, rc, a, b, m, sbw):
         """a field row's start under textAlign: center / right move it into the room left over (left: 0)"""
