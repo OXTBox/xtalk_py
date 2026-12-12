@@ -868,6 +868,98 @@ check('no typeDefaults in the harvest: a new button shows its name, as in LiveCo
       rt.eval('the showName of button "X" & "," & the showName of button "M" & "," & the label of button "M" & "," & '
               'the menuHistory of button "M"'), 'true,true,a,1')
 
+# f1-12 (the energy editor, ISSUES 0048): lock messages, and a card changed while the stack opens. Every answer
+# measured 12 Dec 2026 in 9.6.3 (docs/LIVECODE_FACTS.md "lock messages")
+def two_cards(script, opened=True):
+    """a stack with cards A and B whose stack script logs its messages into gLog; locals of the test: gGo"""
+    d = _tempfile.mkdtemp()
+    _json.dump({'type': 'stack', 'name': 'Two', 'id': 1001, 'role': 'main', 'rect': [0, 0, 400, 300],
+                'script': {'file': 's.txt'},
+                'cards': [{'type': 'card', 'name': n, 'id': 1002 + i, 'number': 1 + i, 'controls': []}
+                          for i, n in enumerate('AB')]}, open(os.path.join(d, 'stack_main.json'), 'w'))
+    open(os.path.join(d, 's.txt'), 'w').write(script)
+    _json.dump({'format': 'livecode-harvest', 'formatVersion': 2, 'mainStack': 'Two', 'typeDefaults': {},
+                'stacks': [{'name': 'Two', 'role': 'main', 'file': 'stack_main.json'}]},
+               open(os.path.join(d, 'manifest.json'), 'w'))
+    r = StackRuntime(d, files_dir=os.path.join(ROOT, 'run_files', 'test'))
+    r.G['gLog'.lower()] = ''
+    return r
+
+
+def logging_script(during='', do='', names='preOpenStack preOpenCard openStack openCard closeCard closeStack resizeStack '
+                                           'openField exitField closeField libraryStack releaseStack hello'):
+    out = ['global gLog', 'local sDone']
+    for m in names.split():
+        out += ['on ' + m, 'put "%s@" & the short name of the target & " " after gLog' % m]
+        if m == during:
+            out += ['if sDone is not true then', 'put true into sDone', do, 'put "[on" && the short name of this card & "] " after gLog',
+                    'end if']
+        out += ['end ' + m]
+    return '\n'.join(out)
+
+
+_GO = {'plain': '', 'go_unlocked': 'go card "B"', 'go_locked': 'lock messages\ngo card "B"\nunlock messages',
+       'back_locked': 'lock messages\ngo card "B"\ngo card "A"\nunlock messages', 'back_unlocked': 'go card "B"\ngo card "A"',
+       'locked_left': 'lock messages'}
+_TO_B, _BACK = 'closeCard@A preOpenCard@B openCard@B ', 'closeCard@B preOpenCard@A openCard@A '
+_OPENING = {
+    ('preOpenStack', 'plain'): 'preOpenStack@A [on A] preOpenCard@A openStack@A openCard@A ',
+    ('preOpenStack', 'go_unlocked'): 'preOpenStack@A ' + _TO_B + '[on B] openStack@B ',
+    ('preOpenStack', 'go_locked'): 'preOpenStack@A [on B] openStack@B ',
+    ('preOpenStack', 'back_locked'): 'preOpenStack@A [on A] preOpenCard@A openStack@A openCard@A ',
+    ('preOpenStack', 'back_unlocked'): 'preOpenStack@A ' + _TO_B + _BACK + '[on A] preOpenCard@A openStack@A openCard@A ',
+    ('preOpenStack', 'locked_left'): 'preOpenStack@A [on A] ',
+    ('preOpenCard', 'plain'): 'preOpenStack@A preOpenCard@A [on A] openStack@A openCard@A ',
+    ('preOpenCard', 'go_unlocked'): 'preOpenStack@A preOpenCard@A ' + _TO_B + '[on B] openStack@B ',
+    ('preOpenCard', 'go_locked'): 'preOpenStack@A preOpenCard@A [on B] openStack@B ',
+    ('preOpenCard', 'back_locked'): 'preOpenStack@A preOpenCard@A [on A] openStack@A openCard@A ',
+    ('preOpenCard', 'back_unlocked'): 'preOpenStack@A preOpenCard@A ' + _TO_B + _BACK + '[on A] openStack@A openCard@A ',
+    ('preOpenCard', 'locked_left'): 'preOpenStack@A preOpenCard@A [on A] ',
+    ('openStack', 'plain'): 'preOpenStack@A preOpenCard@A openStack@A [on A] openCard@A ',
+    ('openStack', 'go_unlocked'): 'preOpenStack@A preOpenCard@A openStack@A ' + _TO_B + '[on B] ',
+    ('openStack', 'go_locked'): 'preOpenStack@A preOpenCard@A openStack@A [on B] ',
+    ('openStack', 'back_locked'): 'preOpenStack@A preOpenCard@A openStack@A [on A] openCard@A ',
+    ('openStack', 'back_unlocked'): 'preOpenStack@A preOpenCard@A openStack@A ' + _TO_B + _BACK + '[on A] openCard@A ',
+    ('openStack', 'locked_left'): 'preOpenStack@A preOpenCard@A openStack@A [on A] '}
+for (_m, _k), _want in _OPENING.items():
+    rt = two_cards(logging_script(_m, _GO[_k]))
+    rt.running.append(rt.default_stack)        # opened by a running script (go stack), as it was measured
+    rt.open()
+    rt.running.pop()
+    check('the stack opens, %s does %s' % (_m, _k), (rt.G['glog'], rt.errors), (_want, []))
+
+rt = two_cards(logging_script())
+rt.open()
+rt.run('create field "F"\ncreate button "X"')
+_ACTS = [('go card "B"', 'closeCard@A preOpenCard@B openCard@B '), ('set the width of this stack to 500', 'resizeStack@B '),
+         ('go card "A"', 'closeCard@B preOpenCard@A openCard@A '), ('focus on field "F"', 'openField@F '),
+         ('dispatch "hello" to button "X"', 'hello@X '), ('send "hello" to button "X"', 'hello@X ')]
+for _a, _want in _ACTS:
+    rt.G['glog'] = ''
+    rt.run(_a)
+    check('messages not locked: ' + _a, rt.G['glog'], _want)
+rt.run('focus on nothing\nset the width of this stack to 400')
+for _a, _want in _ACTS:                          # the engine's own messages stop, send and dispatch do not
+    rt.G['glog'] = ''
+    rt.run('lock messages\n' + _a)
+    check('lock messages: ' + _a, rt.G['glog'], _want if 'hello' in _want else '')
+check('the lockMessages: on or off, not counted; set works too',
+      rt.run('put the lockMessages into r\nlock messages\nput "," & the lockMessages after r\nlock messages\nunlock messages\n'
+             'put "," & the lockMessages after r\nunlock messages\nlock messages\nput "," & the lockMessages after r\n'
+             'unlock messages\nset the lockMessages to true\nput "," & the lockMessages after r\nlock screen\nunlock screen\n'
+             'put "," & the lockMessages after r\nreturn r'), 'false,true,false,true,true,true')
+check('a lock left on ends with the script', rt.eval('the lockMessages'), 'false')
+rt.G['glog'] = ''
+rt.run('lock messages\nsend "hello" to button "X"\ngo card "B"')
+check('a send inside a locked script keeps the lock', rt.G['glog'], 'hello@X ')
+try:
+    rt.run('lock messages\nput 1 / 0 into x')
+except Exception:                                # noqa: BLE001
+    pass
+rt.G['glog'] = ''
+rt.run('go card "A"')
+check('a script error does not leave the messages locked', rt.G['glog'], 'closeCard@B preOpenCard@A openCard@A ')
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 

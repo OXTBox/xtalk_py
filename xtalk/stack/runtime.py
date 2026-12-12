@@ -477,11 +477,11 @@ class StackRuntime:
         if st not in self.using:
             self.using.insert(0, st)
             self.paths_changed()           # the newest library first (stacksInUse order)
-            self.message(st, 'libraryStack')
+            self.engine_message(st, 'libraryStack')
 
     def stop_using(self, st):
         if st in self.using:
-            self.message(st, 'releaseStack')
+            self.engine_message(st, 'releaseStack')
             self.using.remove(st)
             self.paths_changed()
 
@@ -524,7 +524,24 @@ class StackRuntime:
                 except SCRIPT_ERRORS as e:
                     self.errors.append((msg, self.host.name_of(o, 'long'), '%s: %s' % (type(e).__name__, e)))
                     return ''
+                finally:
+                    self.unlock_when_done()
         return None
+
+    def messages_locked(self):
+        """lock messages / set the lockMessages to true: on or off, not counted (measured 12 Dec)"""
+        return str(self.props.get('lockmessages', '')).lower() == 'true'
+
+    def unlock_when_done(self):
+        """the last running handler ended (an error too): the lock goes with it, as the lockMessages does"""
+        if not self.running and 'lockmessages' in self.props:
+            self.props['lockmessages'] = 'false'
+
+    def engine_message(self, o, msg, args=()):
+        """a message the engine sends by itself because a script did something (cards and stacks opening and
+        closing, resizeStack, a field's focus, libraryStack): none while messages are locked. send, dispatch and
+        the person's own mouse and keys go through message(), locked or not (measured 12 Dec)"""
+        return None if self.messages_locked() else self.message(o, msg, args)
 
     def dispatch(self, o, msg, args):
         """dispatch msg to o: the message's value; self.dispatched = what `it` then holds (measured 27 Nov):
@@ -549,6 +566,7 @@ class StackRuntime:
         finally:
             self.running.pop()
             self.target, self.passed_off = saved, saved_off
+            self.unlock_when_done()
 
     def after(self, ms, o, text):
         """send text to o in ms; returns the message id (`the result` after `send ... in`, measured)"""
@@ -591,10 +609,14 @@ class StackRuntime:
             t, _, o, text = heapq.heappop(self.timers)
             self.clock = max(self.clock, t)
             self.changed = True                # a script ran: the window draws again (not its idle picture)
-            try:
+            locked = self.props.get('lockmessages', 'false')
+            self.props['lockmessages'] = 'false'   # a timed message starts unlocked; a handler that waits has its
+            try:                               # lock back afterwards (measured 12 Dec)
                 self.send_text(o, text)
             except SCRIPT_ERRORS as e:
                 self.errors.append((text, self.host.name_of(o, 'long'), '%s: %s' % (type(e).__name__, e)))
+            finally:
+                self.props['lockmessages'] = locked if self.running else 'false'
         self.clock = end
 
     # ------------------------------------------------------------ cards and events
@@ -607,19 +629,27 @@ class StackRuntime:
 
     def send_open(self, card):
         """a stack opens on card: preOpenStack, [preOpenBackground,] preOpenCard, openStack, [openBackground,]
-        openCard, all to the card; the background ones when it has a background group (measured 25 Nov)"""
+        openCard, all to the card; the background ones when it has a background group (measured 25 Nov).
+        A handler on the way may go to another card (measured 12 Dec, 21 cases): openStack goes to the card that is
+        then the current one; the card (and background) messages are sent only while it is still the first card
+        (the other card got its own from the go, or none when messages were locked)"""
         bg = bool(self.backgrounds(card))
+        st = card.stack
         for m in OPEN_MESSAGES:
-            if bg and m in ('preOpenCard', 'openCard'):
-                self.message(card, m.replace('Card', 'Background'))
-            self.message(card, m)
+            if m in ('preOpenCard', 'openCard'):
+                if bg and st.current is card:
+                    self.engine_message(card, m.replace('Card', 'Background'))
+                if st.current is card:
+                    self.engine_message(card, m)
+            else:
+                self.engine_message(st.current, m)
 
     def send_close(self, card):
         """a stack closes on card: closeCard, [closeBackground,] closeStack, all to the card (measured 25 Nov)"""
-        self.message(card, 'closeCard')
+        self.engine_message(card, 'closeCard')
         if self.backgrounds(card):
-            self.message(card, 'closeBackground')
-        self.message(card, 'closeStack')
+            self.engine_message(card, 'closeBackground')
+        self.engine_message(card, 'closeStack')
 
     def close_stack(self):
         """the window closes (or `close stack`): closeCard, then closeStack, both to the card (measured 26 Nov)"""
@@ -673,17 +703,17 @@ class StackRuntime:
         before = {g.id for g in self.backgrounds(old)} if old is not None else set()
         after = {g.id for g in self.backgrounds(card)}
         if old is not None:                # measured 25 Nov: closeCard, closeBackground (a background left),
-            self.message(old, 'closeCard')  # preOpenBackground (one entered), preOpenCard, openBackground, openCard;
-            if before - after:              # a background on both cards: no background messages
-                self.message(old, 'closeBackground')
+            self.engine_message(old, 'closeCard')   # preOpenBackground (one entered), preOpenCard, openBackground,
+            if before - after:              # openCard; a background on both cards: no background messages
+                self.engine_message(old, 'closeBackground')
         st.current = card
         self.default_stack = st
         if after - before:
-            self.message(card, 'preOpenBackground')
-        self.message(card, 'preOpenCard')
+            self.engine_message(card, 'preOpenBackground')
+        self.engine_message(card, 'preOpenCard')
         if after - before:
-            self.message(card, 'openBackground')
-        self.message(card, 'openCard')
+            self.engine_message(card, 'openBackground')
+        self.engine_message(card, 'openCard')
         self.changed = True
 
     def visible(self, o):
@@ -1378,12 +1408,12 @@ class StackRuntime:
             return
         self.focused = None
         if old is not None:
-            self.message(old, 'closeField' if self.field_changed else 'exitField')
+            self.engine_message(old, 'closeField' if self.field_changed else 'exitField')
         self.field_changed = False
         if f is not None:
             self.focused = f
             self.sel = (0, len(f.text)) if select_all else (len(f.text), len(f.text))
-            self.message(f, 'openField')
+            self.engine_message(f, 'openField')
         self.changed = True
 
     def char_at(self, o, x, y):
@@ -1411,8 +1441,16 @@ class StackRuntime:
     def run(self, text, where=None):
         """statements as if a script of `where` (default: the current card) ran them"""
         o = self.host.resolve(where) if where else self.default_stack.current
-        c = self.ctx.get(id(o)) or ObjInterp(self, o)
-        return c.run(text)
+        return self.run_in(self.ctx.get(id(o)) or ObjInterp(self, o), text)
+
+    def run_in(self, c, text):
+        """statements in the context c, as a running script of its object (lock messages lasts to their end)"""
+        self.running.append(c.obj)
+        try:
+            return c.run(text)
+        finally:
+            self.running.pop()
+            self.unlock_when_done()
 
     def eval(self, text, where=None):
         o = self.host.resolve(where) if where else self.default_stack.current

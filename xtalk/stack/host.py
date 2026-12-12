@@ -700,6 +700,8 @@ class StackHost(Host):
             return self.list_dir(p)
         if p == 'keysdown':
             return ','.join(str(c) for c in rt.held_codes)
+        if p == 'lockmessages':
+            return rt.props.get('lockmessages', 'false')
         if p == 'pendingmessages':
             return rt.pending_messages()
         if p in ('optionkey', 'shiftkey', 'commandkey', 'controlkey', 'altkey', 'capslockkey'):
@@ -1222,6 +1224,9 @@ class StackHost(Host):
                 o.props['visible'] = 'true' if name == 'show' else 'false'
                 rt.changed = True
             return ''
+        if name in ('lock', 'unlock') and [str(w).lower() for w in es + words] == ['messages']:   # a bare word: its own name
+            rt.props['lockmessages'] = 'true' if name == 'lock' else 'false'
+            return ''
         if name in COMMANDS_QUIET:
             return ''
         if name in ('insert', 'remove') and len(es) == 2 and es[1].strip().lower() in ('front', 'back'):
@@ -1352,6 +1357,8 @@ class StackHost(Host):
         if (nw, nh) == (ow, oh) or st.current is None:
             return
         self.rt.changed = True
+        if self.rt.messages_locked():
+            return
         self.rt.dispatch(st.current, 'resizeStack', [str(nw), str(nh), str(ow), str(oh)])
 
     def close_stack_obj(self, o):
