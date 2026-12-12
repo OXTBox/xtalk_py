@@ -991,14 +991,18 @@ class StackHost(Host):
         old = o.text
         if mode == 'sort':
             last = getattr(self, 'last_sort', None)
-            if last and last[0] == old and o.styles is not None:
+            if last and last[0] == old and (o.styles is not None or o.image_sources):
                 _, spans, order, d = last
-                st = []
+                st, srcs, at = [], {}, 0
                 for n, i in enumerate(order):
+                    s, e = spans[i]
                     if n:
-                        st += [o.styles[spans[i][0] - 1] if spans[i][0] else styled.PLAIN] * len(d)
-                    st += o.styles[spans[i][0]:spans[i][1]]
-                o.text, o.styles = v, st
+                        st += [o.styles[s - 1] if s else styled.PLAIN] * len(d) if o.styles is not None else []
+                        at += len(d)
+                    st += o.styles[s:e] if o.styles is not None else []
+                    srcs.update({k - s + at: x for k, x in o.image_sources.items() if s <= k < e})   # the pictures
+                    at += e - s                # go with their lines (measured 12 Dec)
+                o.text, o.styles, o.image_sources = v, st if o.styles is not None else None, srcs
                 self.rt.changed = True
                 return
             mode = 'keep'

@@ -988,6 +988,13 @@ rt.run('delete image "Pic"')
 check('imageSource: its image deleted: the char shows', _char(_at + 1) == rt.measure(_f, '*', None), True)
 rt.run('set the text of field "L" to the text of field "L"')
 check('imageSource: new text has no pictures', _f.image_sources, {})
+check('imageSource: sort takes the pictures along with their lines',
+      rt.run('create image "a"\ncreate image "b"\nput the short id of image "a" into ia\nput the short id of image "b" into ib\n'
+             'set the text of field "L" to "c*" & cr & "a*" & cr & "b-"\nset the imageSource of char 2 of line 1 of field "L" to ia\n'
+             'set the imageSource of char 2 of line 2 of field "L" to ib\nsort lines of field "L"\n'
+             'return line 1 of field "L" & (the imageSource of char 2 of line 1 of field "L" is ib) & line 2 of field "L" & '
+             '(the imageSource of char 2 of line 2 of field "L" is empty) & line 3 of field "L" & '
+             '(the imageSource of char 2 of line 3 of field "L" is ia)'), 'a*trueb-truec*true')
 
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
