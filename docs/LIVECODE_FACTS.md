@@ -66,7 +66,7 @@ standalone per library group.
   button "B" with 8` the same. Both follow the message path (and pass).
 - `the "abc"` is just abc (the card reader stack uses `put the "Entrance, Obstacle..." into tItems`).
 - A custom property reads as `the uFoo of stack "x"` and `the uFoo of this stack`.
-- NOT measured: preOpenStack/openCard order (an invisible stack opened from a library sent none of them).
+- preOpenStack/openCard order: measured later, see "26 Nov 2026" and "lock messages" (12 Dec 2026).
 
 ## 25 Nov 2026 (nine-ball stack; standalone, `lcmcp run` and `lcmcp compile`)
 - **Trailing delimiter:** one delimiter at the end starts no new item or line. `the number of items of "a,b,"` = 2,
@@ -662,3 +662,42 @@ With t = "a" & numToCodepoint(50883) & "b": `codepoint 2 of t` = 웃, `the numbe
 `codepoint 2 to 3 of t` = 웃b, `codepoint 1 of empty` = empty. xtalk_py's chars are code points already, so
 codepoint(s) is the char chunk (LIB_UNICODE's Unicode.Code needs it). `the mouseStack` (not measured, Dictionary):
 the stack under the mouse; xtalk_py: ours when the mouse is inside its window, else empty (BitEditor reads it).
+
+## lock messages, and a card changed while the stack opens (measured 12 Dec 2026, 9.6.3 standalone; f1-12, ISSUES 0048)
+**What `lock messages` stops**: what the engine sends by itself because a script did something: closeCard,
+preOpenCard, openCard, newCard/newButton/newField/newGraphic/newGroup, deleteButton/deleteCard, resizeStack,
+openField, focusOut, the open and close messages of a stack (`go stack`, `close stack`), libraryStack; and the
+setProp / getProp handlers (the property itself is set and read). **What still arrives**: `send` and `dispatch`.
+
+| asked | answer |
+|---|---|
+| locked twice, unlocked once | false: on or off, not counted |
+| `set the lockMessages to true`, then `unlock messages` | true, then false: the same switch |
+| after `wait 30 milliseconds [with messages]` | still true |
+| inside a `send ... in` message that runs during that wait | false: it starts unlocked, the waiting handler has its lock back |
+| left locked when the last handler ends | false at the next message |
+
+**A handler that goes to another card while the stack opens** (preOpenStack, preOpenCard or openStack doing
+`go card "B"`, locked or not, there and back: 21 cases, 18 of them in tests/test_stack.py). The rule that fits all:
+- openStack goes to the card that is current by then.
+- preOpenCard and openCard are sent only while the card the opening began on is still the current one. Gone to B
+  unlocked: B had its own preOpenCard and openCard from the `go`. Gone to B **locked: B gets no openCard at all**
+  (the energy editor starts its frames from preOpenStack for that reason).
+- There and back unlocked: the first card gets its openCard twice.
+- Left locked in preOpenStack: nothing more is sent, as long as the script that opened the stack still runs. NOT
+  measured: the same when the person opens the stack (no script running); xtalk_py guesses the lock ends with each
+  handler there.
+
+`create card` unlocked: closeCard (old), preOpenCard, openCard, then newCard (new). xtalk_py sends no new... /
+delete... messages, no focusOut and runs no setProp / getProp handlers yet.
+
+## imageSource of a char in a field (measured 12 Dec 2026, 9.6.3 standalone, Consolas; f1-13, ISSUES 0049)
+- The char takes the **picture's width**; the chars after it move. The text keeps the char (`*`), `the imageSource`
+  reads the id back, htmlText shows `<img src="1003" char="*">`.
+- **It moves with its char** (`put "x" before field`); `sort lines of field` takes each picture along with its line;
+  `set the text of field` drops it. An id no image has is kept and
+  read back, the char itself shows.
+- **fixedLineHeight true**: the line height stays. The picture's foot is 5 px over the line's bottom (4 px in size 9;
+  sizes 9, 10, 11, 12, 14; textHeight unset, 18 and 24); a taller picture runs up over the line above, cut off only at the field.
+- **fixedLineHeight false**: the line grows to the picture's height + 7 (size 9) or + 8 (sizes 10 to 14). NOT done in
+  xtalk_py (one line height for the whole field), nor the `<img>` in htmlText.

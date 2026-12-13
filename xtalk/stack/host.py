@@ -700,6 +700,8 @@ class StackHost(Host):
             return self.list_dir(p)
         if p == 'keysdown':
             return ','.join(str(c) for c in rt.held_codes)
+        if p == 'lockmessages':
+            return rt.props.get('lockmessages', 'false')
         if p == 'pendingmessages':
             return rt.pending_messages()
         if p in ('optionkey', 'shiftkey', 'commandkey', 'controlkey', 'altkey', 'capslockkey'):
@@ -953,10 +955,12 @@ class StackHost(Host):
             return
         if p in ('text', 'menuitems'):
             o.text = value
-            o.styles = None                    # put into a field: its styles go (measured 26 Nov)
+            o.styles = None                    # put into a field: its styles go (measured 26 Nov), its pictures too
+            o.image_sources = {}               # (measured 12 Dec)
             return
         if p == 'htmltext':
             o.text, o.styles = styled.from_html(value)
+            o.image_sources = {}
             return
         cp = canon(p)
         for k in o.props.keys_for(cp):
@@ -969,10 +973,10 @@ class StackHost(Host):
             p = 'visible'
         k, _ = o.stack.default(o.type, p)
         if k is not None or p in ('label', 'visible', 'hilited', 'backgroundcolor', 'foregroundcolor', 'textsize',
-                                  'textfont', 'textstyle', 'bordercolor', 'blendlevel', 'icon', 'style'):
+                                  'textfont', 'textstyle', 'textheight', 'bordercolor', 'blendlevel', 'icon', 'style'):
             o.props[k or {'backgroundcolor': 'backgroundColor', 'foregroundcolor': 'foregroundColor',
                           'hilited': 'hilited', 'textsize': 'textSize', 'textfont': 'textFont',
-                          'textstyle': 'textStyle', 'bordercolor': 'borderColor',
+                          'textstyle': 'textStyle', 'textheight': 'textHeight', 'bordercolor': 'borderColor',
                           'blendlevel': 'blendLevel'}.get(p, prop)] = value
             return
         d = self.custom_of(o, create=True)
@@ -987,14 +991,18 @@ class StackHost(Host):
         old = o.text
         if mode == 'sort':
             last = getattr(self, 'last_sort', None)
-            if last and last[0] == old and o.styles is not None:
+            if last and last[0] == old and (o.styles is not None or o.image_sources):
                 _, spans, order, d = last
-                st = []
+                st, srcs, at = [], {}, 0
                 for n, i in enumerate(order):
+                    s, e = spans[i]
                     if n:
-                        st += [o.styles[spans[i][0] - 1] if spans[i][0] else styled.PLAIN] * len(d)
-                    st += o.styles[spans[i][0]:spans[i][1]]
-                o.text, o.styles = v, st
+                        st += [o.styles[s - 1] if s else styled.PLAIN] * len(d) if o.styles is not None else []
+                        at += len(d)
+                    st += o.styles[s:e] if o.styles is not None else []
+                    srcs.update({k - s + at: x for k, x in o.image_sources.items() if s <= k < e})   # the pictures
+                    at += e - s                # go with their lines (measured 12 Dec)
+                o.text, o.styles, o.image_sources = v, st if o.styles is not None else None, srcs
                 self.rt.changed = True
                 return
             mode = 'keep'
@@ -1014,6 +1022,9 @@ class StackHost(Host):
 
     def replace_text(self, o, s, e, new):
         o.styles = styled.replace(o.styles, s, e, len(new))
+        if o.image_sources:                    # a picture moves with its char (measured 12 Dec); the changed part
+            d = len(new) - (e - s)             # loses its own
+            o.image_sources = {(i if i < s else i + d): v for i, v in o.image_sources.items() if i < s or i >= e}
         o.text = o.text[:s] + new + o.text[e:]
         self.rt.changed = True
 
@@ -1030,13 +1041,14 @@ class StackHost(Host):
             else:
                 self.replace_text(o, s, e, value)
             return
-        if p == 'imagesource':                 # a picture in place of a char (BitEditor's glyph list): kept by
-            srcs = o.__dict__.setdefault('image_sources', {})   # char offset, read back; NOT drawn yet (ISSUES
-            for i in range(s, max(e, s + 1)):                   # 0049) and not moved when text before it changes
+        if p == 'imagesource':                 # a picture in place of a char (BitEditor's glyph list, ISSUES 0049):
+            srcs = dict(o.image_sources)       # kept by char offset; a new dict, so the field is laid out again
+            for i in range(s, max(e, s + 1)):
                 if value in ('', None):
                     srcs.pop(i, None)
                 else:
                     srcs[i] = str(value)
+            o.image_sources = srcs
             self.rt.changed = True
             return
         if p in styled.SLOT:
@@ -1055,7 +1067,7 @@ class StackHost(Host):
         eff = p.startswith('effective ')
         q = p[len('effective '):] if eff else p
         if q == 'imagesource':
-            return getattr(o, 'image_sources', {}).get(s, '')
+            return o.image_sources.get(s, '')
         if q in styled.SLOT:
             v = styled.get_range(o.styles, o.text, s, e, q)
             if v == '' and eff:                # the effective textFont of word 2: the field's
@@ -1222,6 +1234,9 @@ class StackHost(Host):
                 o.props['visible'] = 'true' if name == 'show' else 'false'
                 rt.changed = True
             return ''
+        if name in ('lock', 'unlock') and [str(w).lower() for w in es + words] == ['messages']:   # a bare word: its own name
+            rt.props['lockmessages'] = 'true' if name == 'lock' else 'false'
+            return ''
         if name in COMMANDS_QUIET:
             return ''
         if name in ('insert', 'remove') and len(es) == 2 and es[1].strip().lower() in ('front', 'back'):
@@ -1352,6 +1367,8 @@ class StackHost(Host):
         if (nw, nh) == (ow, oh) or st.current is None:
             return
         self.rt.changed = True
+        if self.rt.messages_locked():
+            return
         self.rt.dispatch(st.current, 'resizeStack', [str(nw), str(nh), str(ow), str(oh)])
 
     def close_stack_obj(self, o):

@@ -186,7 +186,7 @@ class Session:
             elif verb == 'eval':
                 answer = self.eval(arg)
             elif verb == 'run':
-                self.ctx().run(arg.replace(';;', '\n'))
+                rt.run_in(self.ctx(), arg.replace(';;', '\n'))
                 answer = 'ran'
             elif verb == 'snap':
                 if self.view is None:
