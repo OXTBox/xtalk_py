@@ -779,6 +779,11 @@ def _bhv_checks(fast):
     script('button "Bh"', 'on Setup pA\nglobal gLog\nput pA["k"] & "," after gLog\nend Setup')
     r.run('global gLog\nput empty into gLog\nput "x" into tA["k"]\ndispatch "Setup" to button "T2" with tA')
     check(tag + 'dispatch ... with an array: an array element reads', r.G['glog'], 'x,')
+    script('button "Bh"', 'function giveA pK\nlocal tA\nput 5 into tA[pK]["n"]\nreturn tA\nend giveA')
+    r.run('global gR\ndispatch function "giveA" to button "Bh" with "x"\nput it & "," & (the result is an array) into gR\n'
+          'dispatch function "giveA" to button "Bh" with "x"\nput the result into tA\nput "," & tA["x"]["n"] after gR')
+    check(tag + 'dispatch function: an array comes back in the result (both engines, 19 Dec: a drawing script\'s mesh)',
+          r.G['gr'], 'handled,true,5')
     # harvested `behavior` properties (tests/stacks/bhv)
     h = StackRuntime(os.path.join(ROOT, 'tests/stacks/bhv'), files_dir=os.path.join(ROOT, 'run_files', 'test'), fast=fast)
     h.open()

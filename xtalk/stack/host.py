@@ -1517,7 +1517,7 @@ class StackHost(Host):
         if name == 'dispatch':
             r = rt.dispatch(target, msg, args)
             self.cmd_it = rt.dispatched        # it = handled / unhandled / passed (the interpreter puts it)
-            return r if isinstance(r, str) else ''
+            return r if isinstance(r, (str, dict)) else ''   # an array too: dispatch function (both engines, 19 Dec)
         if delay is not None:
             return str(rt.after(delay, target, msg))
         rt.send_text(target, msg)

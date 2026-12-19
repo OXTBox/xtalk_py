@@ -629,7 +629,8 @@ class Interp:
         """a command the host does (go, show, dispatch...): its value is the result; a command that sets `it`
         (dispatch: handled / unhandled / passed, measured 27 Nov) leaves that in host.cmd_it"""
         self.host.cmd_it = None
-        self.result = to_text(self.host.command(name, parts) or '')
+        r = self.host.command(name, parts) or ''
+        self.result = r if isinstance(r, dict) else to_text(r)     # dispatch function ...: the array it gave back
         v = getattr(self.host, 'cmd_it', None)
         if v is not None:
             self.host.cmd_it = None
