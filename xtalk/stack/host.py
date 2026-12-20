@@ -156,6 +156,14 @@ def ints(text, n):
     return [int(math.floor(to_num(p) + 0.5)) for p in parts]
 
 
+class SentMessage(str):
+    """what `send "Name a, b"` sends: the name, with the values the sender had for a and b"""
+    def __new__(cls, name, args):
+        m = super().__new__(cls, name)
+        m.args = args
+        return m
+
+
 class StackHost(Host):
     def __init__(self, rt):
         super().__init__()
@@ -705,6 +713,8 @@ class StackHost(Host):
             return '\n'.join(x.name for x in shown + rest if id(x) in rt.opened or x is rt.default_stack)
         if p == 'clipboard':                   # what is on it: text, or empty (measured 26 Nov)
             return 'text' if rt.get_clipboard() != '' else 'empty'
+        if p == 'relayergroupedcontrols':      # false as the engine starts (measured 20 Dec)
+            return rt.props.get('relayergroupedcontrols', 'false')
         if p == 'navigationarrows':
             return rt.props.get('navigationarrows', 'true')
         if p == 'tool':
@@ -1102,6 +1112,10 @@ class StackHost(Host):
         sib = o.parent.children
         flat = o.card.flat() if o.card is not None else sib
         v = str(value).strip().lower()
+        if v == 'top' and o.parent.type == 'group' and str(self.global_prop('relayergroupedcontrols')).lower() == 'true':
+            sib.remove(o)                      # out of its group, on top of the card (measured 20 Dec, both engines)
+            o.parent, sib = o.card, o.card.children
+            sib.append(o)
         sib.remove(o)
         if v == 'top':
             i = len(sib)
@@ -1510,11 +1524,15 @@ class StackHost(Host):
 
     def send(self, name, parts):
         rt = self.rt
-        i = 0
+        i, function = 0, False
         if (name == 'dispatch' and len(parts) > 1 and parts[0][0] == 'e' and parts[1][0] == 'e'
                 and to_text(parts[0][1]).lower() == 'function'):
-            i = 1                              # dispatch function "f" to X with ...: its value is the result
+            i, function = 1, True              # dispatch function "f" to X with ...: its value is the result
         msg = to_text(parts[i][1]) if len(parts) > i and parts[i][0] == 'e' else ''
+        if name == 'send' and len(parts) > 1 and parts[1] == ('w', '#args'):    # parser.send_parts: the sender's values
+            end = parts.index(('w', '#end'))
+            msg = SentMessage(msg, [v for _, v in parts[2:end]])
+            parts = parts[:1] + parts[end + 1:]
         i, target, delay, args = i + 1, None, None, []
         while i < len(parts):
             k, v = parts[i]
@@ -1535,7 +1553,7 @@ class StackHost(Host):
         if target is None:
             target = rt.running_obj() or rt.default_stack.current
         if name == 'dispatch':
-            r = rt.dispatch(target, msg, args)
+            r = rt.dispatch(target, msg, args, 'function' if function else 'command')
             self.cmd_it = rt.dispatched        # it = handled / unhandled / passed (the interpreter puts it)
             self.cmd_keep = rt.dispatched == 'unhandled'   # the result stays what it was (both engines, 20 Dec)
             return r if isinstance(r, (str, dict)) else ''   # an array too: dispatch function (both engines, 19 Dec)

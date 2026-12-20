@@ -286,6 +286,35 @@ class Parser:
         self.i += 1
         return ('cmd', w, self.file_parts(w, self.cmd_parts()))
 
+    # send "X ..." where X is one of these runs the text as a statement; any other X is a message with parameters
+    SEND_STATEMENTS = frozenset("""add answer ask beep call cancel choose click close combine convert copy create cut delete
+        disable dispatch divide do drag edit enable exit export filter find flush focus get global go grab hide hilite if import
+        insert intersect launch load local lock mark move multiply open paste pass play pop post print push put quit read remove
+        rename repeat replace request reset return revert rotate save select send set show sort split start stop subtract switch
+        throw try type undo union unload unlock unmark visual wait write""".split())
+
+    def send_parts(self, parts):
+        """send "Name a, b" to X: a and b are worked out by the SENDER, with its own variables, when it sends (measured
+        20 Dec in both engines: a menu's `send "Screens.Pick pItem" to me in 0 milliseconds`). Only for text written in
+        the script; a message put together with & carries its values already. The parameters go between two marks"""
+        if not parts or parts[0][0] != 'e' or parts[0][1][0] != 'str':
+            return parts
+        name, _, rest = parts[0][1][1].strip().partition(' ')
+        if not rest.strip() or name.lower() in self.SEND_STATEMENTS or not name.replace('.', '').replace('_', '').isalnum():
+            return parts
+        try:
+            st = parse_statements('dispatch "x" to y with ' + rest)
+        except XtError:
+            return parts
+        if len(st) != 1 or st[0][0] != 'cmd':
+            return parts
+        args = [p for p in st[0][2][4:] if p != ('w', ',')]
+        if not args or any(p[0] != 'e' for p in args):
+            return parts
+        return [('e', ('str', name)), ('w', self.SEND_ARGS)] + args + [('w', self.SEND_END)] + parts[1:]
+
+    SEND_ARGS, SEND_END = '#args', '#end'
+
     FILE_CMDS = ('open', 'close', 'write', 'read')
     FILE_WORDS = ('read', 'write', 'append', 'update', 'text', 'binary', 'until', 'eof')
 
@@ -293,6 +322,8 @@ class Parser:
         """open / close / write / read with `file X` (x1-04, the xt3d bench's check log): the file's NAME goes to
         the command, not its contents (`file X` alone reads like URL "file:" & X). The name comes as a text
         starting with NUL + "file:" (or "binfile:"), and the mode words (for append, until EOF) as words."""
+        if w == 'send':
+            return self.send_parts(parts)
         def is_call(p):                    # open file (p & ".txt"): read as a call of a function `file`
             return p[0] == 'e' and p[1][0] == 'call' and p[1][1].lower() in ('file', 'binfile') and len(p[1][2]) == 1
         if w not in self.FILE_CMDS or not any(p[0] == 'e' and p[1][0] == 'url' or is_call(p) for p in parts):

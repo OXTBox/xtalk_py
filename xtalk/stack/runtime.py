@@ -546,12 +546,12 @@ class StackRuntime:
     def running_obj(self):
         return self.running[-1] if self.running else None
 
-    def message(self, o, msg, args=()):
+    def message(self, o, msg, args=(), kind=None):
         """the engine sends msg to o (mouseUp, openCard...): the first handler on the path runs"""
         self.target = o
         n = msg.lower()
         for c in self.engine_contexts(o):
-            if n in c.handlers:
+            if n in c.handlers and (kind is None or (c.handlers[n][0] == 'function') == (kind == 'function')):
                 try:
                     return c.deliver(msg, list(args))
                 except SCRIPT_ERRORS as e:
@@ -578,13 +578,13 @@ class StackRuntime:
         the person's own mouse and keys go through message(), locked or not (measured 12 Dec)"""
         return None if self.messages_locked() else self.message(o, msg, args)
 
-    def dispatch(self, o, msg, args):
+    def dispatch(self, o, msg, args, kind=None):
         """dispatch msg to o: the message's value; self.dispatched = what `it` then holds (measured 27 Nov):
         handled, unhandled (no handler on the path, behaviors included) or passed (the last handler passed it)"""
         saved, saved_off = self.target, self.passed_off
         self.passed_off = False
         try:
-            r = self.message(o, msg, args)
+            r = self.message(o, msg, args, kind)    # kind: a function is not asked by a plain dispatch, nor a command by
             self.dispatched = 'unhandled' if r is None else 'passed' if self.passed_off else 'handled'
             return r
         finally:
@@ -597,7 +597,10 @@ class StackRuntime:
         self.target = o                                     # does not make that dispatch "passed"
         try:
             self.running.append(o)
-            c.run(text)
+            if getattr(text, 'args', None) is not None:    # send "Name a, b": host.SentMessage
+                c.invoke(str(text), text.args)
+            else:
+                c.run(text)
         finally:
             self.running.pop()
             self.target, self.passed_off = saved, saved_off
