@@ -428,6 +428,8 @@ class Parser:
         t = self.expr()
         if t[0] == 'call' and t[1].lower() in ('file', 'binfile') and len(t[2]) == 1:     # delete file (a & "/b")
             t = ('url', t[1].lower(), t[2][0])
+        if t[0] == 'var':              # delete it / delete tButton: the object its text names (measured 20 Dec)
+            return ('cmd', 'delete', [('e', t)])
         return ('delete', t)
 
     def st_replace(self):

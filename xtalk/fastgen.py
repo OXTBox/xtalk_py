@@ -362,7 +362,7 @@ class FastGen(Gen):
     def x_call(self, e):
         name, args = e[1], e[2]
         n = name.lower()
-        ex = [self.desc(a) if (i == 0 and n == 'within' and (a[0] == 'obj' or (a[0] == 'var' and a[1].lower() == 'me')))
+        ex = [self.desc(a) if ((i == 0 and n == 'within' or i == 1 and n == 'measuretext') and (a[0] == 'obj' or (a[0] == 'var' and a[1].lower() == 'me')))
               else self.ex(a) for i, a in enumerate(args)]
         if n in FRAME_FNS:
             return self.in_frame('rt.fn(fr, %s, [%s], [])' % (_r(name), ', '.join(ex)))
@@ -533,8 +533,7 @@ class FastGen(Gen):
             self.emit(ind, '%s = %s' % (x, self.num(a)))
             self.emit(ind, '%s = %s' % (e, self.num(b)))
             self.emit(ind, '%s = %s' % (st, self.num(step) if step is not None else ('-1.0' if down else '1.0')))
-            self.emit(ind, 'while (%s) and %s:' % (('%s < 0' % st) if down else ('%s > 0' % st),
-                                                  ('%s > %s + %s' % (x, e, st)) if down else ('%s < %s + %s' % (x, e, st))))
+            self.emit(ind, 'while %s:' % self.with_test(x, e, st, step, down))
             self.emit(ind + 1, self.set_var(v, x))
             self.emit(ind + 1, '%s += %s' % (x, st))
         elif kind == 'each':

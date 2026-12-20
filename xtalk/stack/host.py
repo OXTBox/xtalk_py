@@ -845,8 +845,26 @@ class StackHost(Host):
             return str(o.layer)
         if p in ('text', 'menuitems'):
             return o.text
+        if o.type == 'image' and p in ('framecount', 'currentframe', 'repeatcount', 'formattedwidth', 'formattedheight'):
+            pic = self.rt.picture(o)
+            if p == 'currentframe':
+                return str(self.rt.image_frame(o, pic))
+            if p == 'repeatcount':
+                return str(self.rt.plays(o, pic))
+            if p == 'framecount':              # a still has 0
+                return str(pic.frames if pic is not None and pic.frames > 1 else 0)
+            if pic is not None:
+                return str(pic.width if p == 'formattedwidth' else pic.height)
+        if p in ('formattedwidth', 'formattedheight') and o.type == 'button':    # its words and its margins (measured
+            w, h = self.text_size(o, self.obj_prop(o, 'label') or o.name)        # 20 Dec: every style the same)
+            try:
+                m = [int(float(x)) for x in str(self.obj_prop(o, 'margins') or 4).split(',')]
+            except ValueError:
+                m = [4]
+            m = m * 4 if len(m) < 4 else m
+            return str(w + m[0] + m[2] if p == 'formattedwidth' else h + m[1] + m[3])
         if p in ('backgroundpixel', 'foregroundpixel'):    # the colour as one number, red highest (as Windows; the Linux
-            c = styled.parse_colour(next((o.props[k] for k in o.props.keys_for(p[:10] + 'Color')), ''))   # servers give blue highest)
+            c = styled.parse_colour(next((o.props[k] for k in o.props.keys_for(canon(p[:10] + 'Color'))), ''))   # servers give blue highest)
             return str(c[0] * 65536 + c[1] * 256 + c[2]) if c else '0'
         if p == 'htmltext':
             return styled.to_html(o.text, o.styles)
@@ -982,6 +1000,9 @@ class StackHost(Host):
         if p == 'name':
             o.name = value
             return
+        if o.type == 'image' and p in ('text', 'filename', 'repeatcount', 'currentframe'):
+            self.set_picture(o, p, value)
+            return
         if p in ('text', 'menuitems'):
             o.text = value
             o.styles = None                    # put into a field: its styles go (measured 26 Nov), its pictures too
@@ -1104,6 +1125,48 @@ class StackHost(Host):
                 v = to_xtalk(v) if not isinstance(v, str) else v
             return v
         return self.obj_prop(o, p)
+
+    def set_picture(self, o, p, value):
+        """an image's text (its file's bytes), fileName, repeatCount, currentFrame. Measured 20 Dec in both engines: a new
+        picture keeps the repeatCount a script set and the frame, if it has that many; not locked, the image takes the
+        picture's size about its middle"""
+        rt = self.rt
+        now = rt.image_frame(o)
+        if p in ('text', 'filename'):
+            o.own_text = p == 'text'           # (an empty text too: the picture it had is gone)
+            o.text = value if p == 'text' else ''
+            o.props['fileName'] = '' if p == 'text' else value
+            o.imagedata = None
+            o.play = (now, rt.clock)
+            pic = rt.picture(o)
+            if pic is not None and str(self.obj_prop(o, 'lockloc')).lower() != 'true':
+                cx, cy = (o.rect[0] + o.rect[2]) // 2, (o.rect[1] + o.rect[3]) // 2
+                l, t = cx - pic.width // 2, cy - pic.height // 2
+                o.rect = [l, t, l + pic.width, t + pic.height]
+                o.unturned = None
+            return
+        if p == 'repeatcount':
+            o.props['repeatCount'] = str(value)
+        else:
+            pic = rt.picture(o)
+            try:
+                now = max(1, min(pic.frames if pic is not None else 1, int(to_num(value))))
+            except XtError:
+                return
+        o.play = (now, rt.clock)
+
+    def text_size(self, o, text):
+        """(width, height) of one line of text in o's font: measureText, the formattedWidth of a button"""
+        try:
+            size = int(float(self.rt.inherit(o, 'textSize') or 12))
+        except ValueError:
+            size = 12
+        return int(round(self.rt.measure(o, text))), int(size * 1.19) + 1        # 15, 29, 43 at 12, 24, 36 (measured)
+
+    def measure_text(self, text, desc, mode=''):
+        """measureText(text, object [, "size" / "width"]): as wide as it would be there"""
+        w, h = self.text_size(self.resolve(desc), text)
+        return '%d,%d' % (w, h) if mode.lower() == 'size' else str(w)
 
     def set_layer(self, o, value):
         """set the layer to top / bottom / N (measured 26 Nov: N past the top = top; the others close up).
@@ -1329,6 +1392,9 @@ class StackHost(Host):
             return ''
         if name in ('send', 'dispatch'):
             return self.send(name, parts)
+        if name == 'delete' and es:            # delete it: parser.st_delete
+            self.delete_obj(es[0])
+            return ''
         if name == 'choose':                   # choose browse tool / choose "pointer tool": noted only (the
             t = ' '.join([v for k, v in parts]).strip().lower()   # runtime has no editing tools)
             if t and not t.endswith('tool'):
@@ -1553,7 +1619,7 @@ class StackHost(Host):
         if target is None:
             target = rt.running_obj() or rt.default_stack.current
         if name == 'dispatch':
-            r = rt.dispatch(target, msg, args, 'function' if function else 'command')
+            r = rt.dispatch(target, msg, args, 'function' if function else 'command', raises=True)
             self.cmd_it = rt.dispatched        # it = handled / unhandled / passed (the interpreter puts it)
             self.cmd_keep = rt.dispatched == 'unhandled'   # the result stays what it was (both engines, 20 Dec)
             return r if isinstance(r, (str, dict)) else ''   # an array too: dispatch function (both engines, 19 Dec)
@@ -1722,8 +1788,12 @@ class StackHost(Host):
         """a real window writes the real file (owner 26 Nov: "as if they are real apps"); tests and surveys
         write in the sandbox (run_files): any other path is redirected under run_files/elsewhere/"""
         kind = self._kind(kind, ref)
-        p = self.write_path(self._path(ref))
+        asked = self._path(ref)
+        p = self.write_path(asked)
         d = os.path.dirname(p)
+        asked = os.path.dirname(asked if os.path.isabs(asked) else os.path.join(self.default_folder, asked))
+        if d and not os.path.isdir(d) and not os.path.isdir(asked):
+            return "can't open file"           # no such folder: the result says so, nothing is made (measured 20 Dec)
         if d:
             os.makedirs(d, exist_ok=True)
         if kind == 'binfile':                  # one char a byte back to the byte

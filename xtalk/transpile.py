@@ -97,7 +97,9 @@ class Gen:
         if e[0] != 'obj':
             return 'to_text(%s)' % self.ex(e)
         _, typ, ref, parent = e
-        if ref[0] == 'this':
+        if ref[0] == 'this' and parent is not None:
+            base = _r('this ' + typ)
+        elif ref[0] == 'this':
             base = 'rt.this_obj(%s)' % _r(typ)
         elif ref[0] == 'ord':
             base = _r('%s %s' % (ref[1], typ))
@@ -165,7 +167,7 @@ class Gen:
 
     def x_call(self, e):
         name, args = e[1], e[2]
-        ex = [self.desc(a) if (i == 0 and name.lower() == 'within' and a[0] == 'obj') else self.ex(a)
+        ex = [self.desc(a) if ((i, name.lower()) in ((0, 'within'), (1, 'measuretext')) and a[0] == 'obj') else self.ex(a)
               for i, a in enumerate(args)]
         return 'rt.fn(fr, %s, [%s], [%s])' % (_r(name), ', '.join(ex),
                                                ', '.join(self.setter(a) for a in args))
@@ -247,6 +249,14 @@ class Gen:
         self.emit(ind, '%s = %s' % (a, self.ex(e)))
         self.emit(ind, '%s = %s' % (c, 'rt.cur_raw(fr, %s)' % _r(t[1]) if t[0] == 'var' else self.ex(t)))
         self.emit(ind, self.assign(t, 'rt.arith(%s, %s, %s)' % (_r(op), a, c), 'into'))
+
+    @staticmethod
+    def with_test(x, e, st, step, down):
+        """repeat with's test: up, down, or (a step worked out as it runs) the way the step points (measured 20 Dec)"""
+        dn, up = '%s < 0 and %s > %s + %s' % (st, x, e, st), '%s > 0 and %s < %s + %s' % (st, x, e, st)
+        if down:
+            return dn
+        return up if step is None or step[0] == 'num' else '(%s) or (%s)' % (up, dn)
 
     def s_delete(self, s, ind):
         t = s[1]
@@ -354,8 +364,7 @@ class Gen:
             self.emit(ind, '%s = to_num(to_text(%s))' % (e, self.ex(b)))
             self.emit(ind, '%s = %s' % (st, 'to_num(to_text(%s))' % self.ex(step) if step is not None else ('-1' if down else '1')))
             # a step that points away from the end gives no passes; LiveCode runs one step past the end (LIVECODE_FACTS)
-            self.emit(ind, 'while (%s) and %s:' % (('%s < 0' % st) if down else ('%s > 0' % st),
-                                                  ('%s > %s + %s' % (x, e, st)) if down else ('%s < %s + %s' % (x, e, st))))
+            self.emit(ind, 'while %s:' % self.with_test(x, e, st, step, down))
             self.emit(ind + 1, 'rt.setvar(fr, %s, numstr(%s))' % (_r(v), x))
             self.emit(ind + 1, '%s += %s' % (x, st))
         elif kind == 'each':

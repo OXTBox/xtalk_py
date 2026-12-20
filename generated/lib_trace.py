@@ -34,7 +34,7 @@ def h_trace_contours(rt, fr):
     _x5 = to_num(to_text('1'))
     _e6 = to_num(to_text(rt.getvar(fr, 'tH')))
     _s7 = 1
-    while (_s7 > 0) and _x5 < _e6 + _s7:
+    while _s7 > 0 and _x5 < _e6 + _s7:
         rt.setvar(fr, 'tRowNo', numstr(_x5))
         _x5 += _s7
         _v8 = rt.get_chunk('line', rt.getvar(fr, 'pGrid'), rt.getvar(fr, 'tRowNo'), None)
@@ -42,7 +42,7 @@ def h_trace_contours(rt, fr):
         _x9 = to_num(to_text('1'))
         _e10 = to_num(to_text(rt.getvar(fr, 'tW')))
         _s11 = 1
-        while (_s11 > 0) and _x9 < _e10 + _s11:
+        while _s11 > 0 and _x9 < _e10 + _s11:
             rt.setvar(fr, 'tCol', numstr(_x9))
             _x9 += _s11
             if to_bool(('true' if (rt.truth(rt.binop('<>', rt.get_chunk('char', rt.getvar(fr, 'tRow'), rt.getvar(fr, 'tCol'), None), '0')) and rt.truth(rt.binop('<>', rt.get_chunk('char', rt.getvar(fr, 'tRow'), rt.getvar(fr, 'tCol'), None), ''))) else 'false')):
@@ -50,14 +50,14 @@ def h_trace_contours(rt, fr):
     _x12 = to_num(to_text('1'))
     _e13 = to_num(to_text(rt.getvar(fr, 'tH')))
     _s14 = 1
-    while (_s14 > 0) and _x12 < _e13 + _s14:
+    while _s14 > 0 and _x12 < _e13 + _s14:
         rt.setvar(fr, 'tRowNo', numstr(_x12))
         _x12 += _s14
         rt.put_var(fr, 'tLast', 'false', 'into')
         _x15 = to_num(to_text('1'))
         _e16 = to_num(to_text(rt.getvar(fr, 'tW')))
         _s17 = 1
-        while (_s17 > 0) and _x15 < _e16 + _s17:
+        while _s17 > 0 and _x15 < _e16 + _s17:
             rt.setvar(fr, 'tCol', numstr(_x15))
             _x15 += _s17
             _v18 = rt.binop('=', rt.get_idx(fr, 'tCell', rt.key_vals([rt.getvar(fr, 'tRowNo'), rt.getvar(fr, 'tCol')])), '1')
@@ -168,13 +168,13 @@ def h_trace_masktogrid(rt, fr):
     _x1 = to_num(to_text('0'))
     _e2 = to_num(to_text(rt.binop('-', rt.getvar(fr, 'pHeight'), '1')))
     _s3 = 1
-    while (_s3 > 0) and _x1 < _e2 + _s3:
+    while _s3 > 0 and _x1 < _e2 + _s3:
         rt.setvar(fr, 'tRowNo', numstr(_x1))
         _x1 += _s3
         _x4 = to_num(to_text('1'))
         _e5 = to_num(to_text(rt.getvar(fr, 'pWidth')))
         _s6 = 1
-        while (_s6 > 0) and _x4 < _e5 + _s6:
+        while _s6 > 0 and _x4 < _e5 + _s6:
             rt.setvar(fr, 'tCol', numstr(_x4))
             _x4 += _s6
             _v7 = rt.fn(fr, 'byteToNum', [rt.get_chunk('char', rt.getvar(fr, 'pMask'), rt.binop('+', rt.binop('*', rt.getvar(fr, 'tRowNo'), rt.getvar(fr, 'pWidth')), rt.getvar(fr, 'tCol')), None)], [('chunk', lambda _v: rt.put_var(fr, 'pMask', rt.put_chunk('char', rt.cur_text(fr, 'pMask'), rt.binop('+', rt.binop('*', rt.getvar(fr, 'tRowNo'), rt.getvar(fr, 'pWidth')), rt.getvar(fr, 'tCol')), None, _v, 'into'), 'into'))])

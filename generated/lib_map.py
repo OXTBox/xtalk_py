@@ -39,14 +39,14 @@ def h_map_stitch(rt, fr):
         _x11 = to_num(to_text('1'))
         _e12 = to_num(to_text(rt.getvar(fr, 'tH')))
         _s13 = 1
-        while (_s13 > 0) and _x11 < _e12 + _s13:
+        while _s13 > 0 and _x11 < _e12 + _s13:
             rt.setvar(fr, 'tRowNo', numstr(_x11))
             _x11 += _s13
             rt.put_var(fr, 'tOut', '', 'into')
             _x14 = to_num(to_text('1'))
             _e15 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'tLayoutRow')), 'word', **rt.delims()))))
             _s16 = 1
-            while (_s16 > 0) and _x14 < _e15 + _s16:
+            while _s16 > 0 and _x14 < _e15 + _s16:
                 rt.setvar(fr, 'tWordNo', numstr(_x14))
                 _x14 += _s16
                 _v17 = rt.get_chunk('word', rt.getvar(fr, 'tLayoutRow'), rt.getvar(fr, 'tWordNo'), None)
@@ -96,13 +96,13 @@ def h_map_seams(rt, fr):
     _x9 = to_num(to_text('1'))
     _e10 = to_num(to_text(str(ch.count(to_text(B['keys'](rt, fr, rt.getvar(fr, 'tRows'))), 'line', **rt.delims()))))
     _s11 = 1
-    while (_s11 > 0) and _x9 < _e10 + _s11:
+    while _s11 > 0 and _x9 < _e10 + _s11:
         rt.setvar(fr, 'tRowNo', numstr(_x9))
         _x9 += _s11
         _x12 = to_num(to_text('1'))
         _e13 = to_num(to_text(str(ch.count(to_text(rt.get_idx(fr, 'tRows', rt.key_vals([rt.getvar(fr, 'tRowNo')]))), 'word', **rt.delims()))))
         _s14 = 1
-        while (_s14 > 0) and _x12 < _e13 + _s14:
+        while _s14 > 0 and _x12 < _e13 + _s14:
             rt.setvar(fr, 'tCol', numstr(_x12))
             _x12 += _s14
             _v15 = rt.get_chunk('word', rt.get_idx(fr, 'tRows', rt.key_vals([rt.getvar(fr, 'tRowNo')])), rt.getvar(fr, 'tCol'), None)
@@ -146,7 +146,7 @@ def h_map_seamcompare(rt, fr):
     _x1 = to_num(to_text('1'))
     _e2 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'pEdgeA')), 'char', **rt.delims()))))
     _s3 = 1
-    while (_s3 > 0) and _x1 < _e2 + _s3:
+    while _s3 > 0 and _x1 < _e2 + _s3:
         rt.setvar(fr, 'tI', numstr(_x1))
         _x1 += _s3
         if to_bool(('true' if (rt.truth(rt.binop('=', rt.get_chunk('char', rt.getvar(fr, 'pEdgeA'), rt.getvar(fr, 'tI'), None), '0')) and rt.truth(rt.binop('=', rt.get_chunk('char', rt.getvar(fr, 'pEdgeB'), rt.getvar(fr, 'tI'), None), '0'))) else 'false')):
@@ -182,7 +182,7 @@ def h_map_pieces(rt, fr):
     _x2 = to_num(to_text('1'))
     _e3 = to_num(to_text(rt.getvar(fr, 'tH')))
     _s4 = 1
-    while (_s4 > 0) and _x2 < _e3 + _s4:
+    while _s4 > 0 and _x2 < _e3 + _s4:
         rt.setvar(fr, 'tRowNo', numstr(_x2))
         _x2 += _s4
         _v5 = rt.get_chunk('line', rt.getvar(fr, 'pWorld'), rt.getvar(fr, 'tRowNo'), None)
@@ -192,7 +192,7 @@ def h_map_pieces(rt, fr):
         _x7 = to_num(to_text('1'))
         _e8 = to_num(to_text(rt.getvar(fr, 'tW')))
         _s9 = 1
-        while (_s9 > 0) and _x7 < _e8 + _s9:
+        while _s9 > 0 and _x7 < _e8 + _s9:
             rt.setvar(fr, 'tCol', numstr(_x7))
             _x7 += _s9
             if to_bool(rt.binop('<>', rt.get_chunk('char', rt.getvar(fr, 'tRow'), rt.getvar(fr, 'tCol'), None), '0')):
@@ -230,7 +230,7 @@ def h_map_blocks(rt, fr):
     _x2 = to_num(to_text('1'))
     _e3 = to_num(to_text(rt.getvar(fr, 'tH')))
     _s4 = 1
-    while (_s4 > 0) and _x2 < _e3 + _s4:
+    while _s4 > 0 and _x2 < _e3 + _s4:
         rt.setvar(fr, 'tRowNo', numstr(_x2))
         _x2 += _s4
         _v5 = rt.get_chunk('line', rt.getvar(fr, 'pGrid'), rt.getvar(fr, 'tRowNo'), None)
@@ -238,7 +238,7 @@ def h_map_blocks(rt, fr):
         _x6 = to_num(to_text('1'))
         _e7 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'tRow')), 'char', **rt.delims()))))
         _s8 = 1
-        while (_s8 > 0) and _x6 < _e7 + _s8:
+        while _s8 > 0 and _x6 < _e7 + _s8:
             rt.setvar(fr, 'tCol', numstr(_x6))
             _x6 += _s8
             if to_bool(rt.binop('=', rt.get_chunk('char', rt.getvar(fr, 'tRow'), rt.getvar(fr, 'tCol'), None), '0')):
@@ -325,14 +325,14 @@ def h_map_blockedges(rt, fr):
         _x17 = to_num(to_text('0'))
         _e18 = to_num(to_text(rt.getvar(fr, 'tCols')))
         _s19 = 1
-        while (_s19 > 0) and _x17 < _e18 + _s19:
+        while _s19 > 0 and _x17 < _e18 + _s19:
             rt.setvar(fr, 'tI', numstr(_x17))
             _x17 += _s19
             rt.cmd(fr, 'map.addedge', [rt.getvar(fr, 'tSeen'), rt.binop('&', rt.binop('&', rt.binop('&', rt.binop('+', rt.getvar(fr, 'tLeft'), rt.binop('*', rt.getvar(fr, 'tI'), rt.getvar(fr, 'pCell'))), ','), rt.getvar(fr, 'tTop')), ',0'), rt.binop('&', rt.binop('&', rt.binop('&', rt.binop('+', rt.getvar(fr, 'tLeft'), rt.binop('*', rt.getvar(fr, 'tI'), rt.getvar(fr, 'pCell'))), ','), rt.unop('-', rt.getvar(fr, 'tTop'))), ',0')], [('var', lambda _v: rt.put_var(fr, 'tSeen', _v, 'into')), None, None], [None, ',', None, ',', None])
         _x20 = to_num(to_text('0'))
         _e21 = to_num(to_text(rt.getvar(fr, 'tRows')))
         _s22 = 1
-        while (_s22 > 0) and _x20 < _e21 + _s22:
+        while _s22 > 0 and _x20 < _e21 + _s22:
             rt.setvar(fr, 'tI', numstr(_x20))
             _x20 += _s22
             rt.cmd(fr, 'map.addedge', [rt.getvar(fr, 'tSeen'), rt.binop('&', rt.binop('&', rt.binop('&', rt.getvar(fr, 'tLeft'), ','), rt.binop('-', rt.getvar(fr, 'tTop'), rt.binop('*', rt.getvar(fr, 'tI'), rt.getvar(fr, 'pCell')))), ',0'), rt.binop('&', rt.binop('&', rt.binop('&', rt.unop('-', rt.getvar(fr, 'tLeft')), ','), rt.binop('-', rt.getvar(fr, 'tTop'), rt.binop('*', rt.getvar(fr, 'tI'), rt.getvar(fr, 'pCell')))), ',0')], [('var', lambda _v: rt.put_var(fr, 'tSeen', _v, 'into')), None, None], [None, ',', None, ',', None])
@@ -527,13 +527,13 @@ def h_map_regions(rt, fr):
     _x3 = to_num(to_text('1'))
     _e4 = to_num(to_text(rt.getvar(fr, 'tH')))
     _s5 = 1
-    while (_s5 > 0) and _x3 < _e4 + _s5:
+    while _s5 > 0 and _x3 < _e4 + _s5:
         rt.setvar(fr, 'tRowNo', numstr(_x3))
         _x3 += _s5
         _x6 = to_num(to_text('1'))
         _e7 = to_num(to_text(rt.getvar(fr, 'tW')))
         _s8 = 1
-        while (_s8 > 0) and _x6 < _e7 + _s8:
+        while _s8 > 0 and _x6 < _e7 + _s8:
             rt.setvar(fr, 'tCol', numstr(_x6))
             _x6 += _s8
             if to_bool(('true' if (rt.truth(rt.binop('<>', rt.get_chunk('char', rt.get_chunk('line', rt.getvar(fr, 'pWorld'), rt.getvar(fr, 'tRowNo'), None), rt.getvar(fr, 'tCol'), None), '0')) or rt.truth(rt.binop('=', rt.get_idx(fr, 'tUsed', rt.key_vals([rt.getvar(fr, 'tCol'), ',', rt.getvar(fr, 'tRowNo')])), 'true'))) else 'false')):
@@ -553,7 +553,7 @@ def h_map_regions(rt, fr):
                 _x13 = to_num(to_text(rt.getvar(fr, 'tCol')))
                 _e14 = to_num(to_text(rt.getvar(fr, 'tRight')))
                 _s15 = 1
-                while (_s15 > 0) and _x13 < _e14 + _s15:
+                while _s15 > 0 and _x13 < _e14 + _s15:
                     rt.setvar(fr, 'tC', numstr(_x13))
                     _x13 += _s15
                     if to_bool(('true' if (rt.truth(rt.binop('<>', rt.get_chunk('char', rt.get_chunk('line', rt.getvar(fr, 'pWorld'), rt.binop('+', rt.getvar(fr, 'tBottom'), '1'), None), rt.getvar(fr, 'tC'), None), '0')) or rt.truth(rt.binop('=', rt.get_idx(fr, 'tUsed', rt.key_vals([rt.getvar(fr, 'tC'), ',', rt.binop('+', rt.getvar(fr, 'tBottom'), '1')])), 'true'))) else 'false')):
@@ -570,13 +570,13 @@ def h_map_regions(rt, fr):
             _x20 = to_num(to_text(rt.getvar(fr, 'tRowNo')))
             _e21 = to_num(to_text(rt.getvar(fr, 'tBottom')))
             _s22 = 1
-            while (_s22 > 0) and _x20 < _e21 + _s22:
+            while _s22 > 0 and _x20 < _e21 + _s22:
                 rt.setvar(fr, 'tR', numstr(_x20))
                 _x20 += _s22
                 _x23 = to_num(to_text(rt.getvar(fr, 'tCol')))
                 _e24 = to_num(to_text(rt.getvar(fr, 'tRight')))
                 _s25 = 1
-                while (_s25 > 0) and _x23 < _e24 + _s25:
+                while _s25 > 0 and _x23 < _e24 + _s25:
                     rt.setvar(fr, 'tC', numstr(_x23))
                     _x23 += _s25
                     rt.put_idx(fr, 'tUsed', rt.key_vals([rt.getvar(fr, 'tC'), ',', rt.getvar(fr, 'tR')]), 'true', 'into')
@@ -604,13 +604,13 @@ def h_map_regionlinks(rt, fr):
         _x4 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '3', None)))
         _e5 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '5', None)))
         _s6 = 1
-        while (_s6 > 0) and _x4 < _e5 + _s6:
+        while _s6 > 0 and _x4 < _e5 + _s6:
             rt.setvar(fr, 'tR', numstr(_x4))
             _x4 += _s6
             _x7 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '2', None)))
             _e8 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '4', None)))
             _s9 = 1
-            while (_s9 > 0) and _x7 < _e8 + _s9:
+            while _s9 > 0 and _x7 < _e8 + _s9:
                 rt.setvar(fr, 'tC', numstr(_x7))
                 _x7 += _s9
                 _v10 = rt.get_chunk('item', rt.getvar(fr, 'tLine'), '1', None)
@@ -623,13 +623,13 @@ def h_map_regionlinks(rt, fr):
         _x15 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '3', None)))
         _e16 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '5', None)))
         _s17 = 1
-        while (_s17 > 0) and _x15 < _e16 + _s17:
+        while _s17 > 0 and _x15 < _e16 + _s17:
             rt.setvar(fr, 'tR', numstr(_x15))
             _x15 += _s17
             _x18 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '2', None)))
             _e19 = to_num(to_text(rt.get_chunk('item', rt.getvar(fr, 'tLine'), '4', None)))
             _s20 = 1
-            while (_s20 > 0) and _x18 < _e19 + _s20:
+            while _s20 > 0 and _x18 < _e19 + _s20:
                 rt.setvar(fr, 'tC', numstr(_x18))
                 _x18 += _s20
                 _v21 = rt.get_idx(fr, 'tOwner', rt.key_vals([rt.binop('+', rt.getvar(fr, 'tC'), '1'), ',', rt.getvar(fr, 'tR')]))

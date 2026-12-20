@@ -194,6 +194,21 @@ class ObjInterp(Runtime):
         return super().assign(target, value, mode, fr)
 
 
+def engine_mistake(words, text):
+    """a compile error as LiveCode's result has it, "code,line,character,token" (the near code, the line, where the line's
+    second word begins: measured 20 Dec); our own words stand on the line after it"""
+    m = re.match(r'line (\d+): (.*)', words, re.S)
+    n, why = (int(m.group(1)), m.group(2)) if m else (1, words)
+    lines = text.split('\n')
+    line = lines[n - 1] if n <= len(lines) else ''
+    w = re.match(r'\s*\S+\s+(?=\S)', line)
+    put = re.match(r'\s*put\b', line, re.I)
+    code = 302 if put and 'unexpected word' in why else 116 if '")"' in why else 114 if 'a value' in why else 173 if '"end"' in why else 165
+    tok = re.search(r"\(at '(.*)'\)$", why, re.S)
+    tok = tok.group(1) if tok and tok.group(1).strip('\\n') else ''
+    return '%d,%d,%d%s' % (code, n, w.end() + 1 if w else 1, ',' + tok if tok else '')
+
+
 class StackRuntime:
     def __init__(self, folder, files_dir=None, real_folders=False, fast=None, real_app=False):
         try:                           # xt3d_... calls, when the raylib package is there (the .venv)
@@ -335,7 +350,7 @@ class StackRuntime:
             c.load(text)
             self.ctx[id(o)] = c
             self.names_changed()
-            return '; '.join(c.load_errors)
+            return '\n'.join(engine_mistake(e, text) + '\n' + e for e in c.load_errors)
         self.names_changed()
         return ''
 
@@ -511,6 +526,57 @@ class StackRuntime:
         self.fx_version = getattr(self, 'fx_version', 0) + 1               # the window looks for its glows again
         self.names_changed()
 
+    # ------------------------------------------------------------ an image's own picture (s1-19, pictures.py)
+    def picture(self, o):
+        """the Picture of an image: from its text (the file's bytes a script put in), else its file; None: none"""
+        from .pictures import Picture
+        src = o.text if o.text or getattr(o, 'own_text', False) else None
+        if src is None:
+            fn = str(self.host.obj_prop(o, 'filename') or '')
+            if fn:
+                src = self.host.real_path(fn)
+                if not os.path.isabs(src):
+                    src = os.path.join(self.host.default_folder, src)
+            elif o.node.get('asset'):
+                src = os.path.join(o.stack.folder, o.node['asset'])
+        if not src:
+            return None
+        c = getattr(o, 'pic', None)
+        if c is None or c[0] is not src and c[0] != src:
+            if src is o.text:
+                data = src.encode('latin-1', 'replace')
+            else:
+                try:
+                    with open(src, 'rb') as f:
+                        data = f.read()
+                except OSError:
+                    data = b''
+            c = o.pic = (src, Picture(data))
+        return c[1] if c[1].kind else None
+
+    def plays(self, o, pic):
+        """the repeatCount: as a script set it, else a GIF goes round for ever (-1) and a still has 0 (measured 20 Dec)"""
+        v = next((o.props[k] for k in o.props.keys_for('repeatcount')), '')
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            return -1 if pic is not None and pic.frames > 1 else 0
+
+    def image_frame(self, o, pic=None):
+        """the currentFrame now. A hidden image stands still (measured 20 Dec)"""
+        from .pictures import frame_at
+        pic = pic or self.picture(o)
+        if pic is None or pic.frames < 2:
+            return 1
+        start, at = getattr(o, 'play', (1, 0))
+        plays = self.plays(o, pic)
+        if plays == 0:
+            return max(1, min(pic.frames, start))
+        if not self._shown(o):
+            o.play = (start, self.clock)
+            return max(1, min(pic.frames, start))
+        return frame_at(pic, start, self.clock - at, plays)
+
     @property
     def work_stack(self):
         """the defaultStack: what `this stack`, `this card` and a name without "of" mean. The shown stack, or the one a
@@ -546,7 +612,7 @@ class StackRuntime:
     def running_obj(self):
         return self.running[-1] if self.running else None
 
-    def message(self, o, msg, args=(), kind=None):
+    def message(self, o, msg, args=(), kind=None, raises=False):
         """the engine sends msg to o (mouseUp, openCard...): the first handler on the path runs"""
         self.target = o
         n = msg.lower()
@@ -555,6 +621,8 @@ class StackRuntime:
                 try:
                     return c.deliver(msg, list(args))
                 except SCRIPT_ERRORS as e:
+                    if raises:                 # a script's own dispatch: its try catches the error (measured 20 Dec)
+                        raise
                     self.errors.append((msg, self.host.name_of(o, 'long'), '%s: %s' % (type(e).__name__, e)))
                     return ''
                 finally:
@@ -578,13 +646,13 @@ class StackRuntime:
         the person's own mouse and keys go through message(), locked or not (measured 12 Dec)"""
         return None if self.messages_locked() else self.message(o, msg, args)
 
-    def dispatch(self, o, msg, args, kind=None):
+    def dispatch(self, o, msg, args, kind=None, raises=False):
         """dispatch msg to o: the message's value; self.dispatched = what `it` then holds (measured 27 Nov):
         handled, unhandled (no handler on the path, behaviors included) or passed (the last handler passed it)"""
         saved, saved_off = self.target, self.passed_off
         self.passed_off = False
         try:
-            r = self.message(o, msg, args, kind)    # kind: a function is not asked by a plain dispatch, nor a command by
+            r = self.message(o, msg, args, kind, raises)    # kind: a function is not asked by a plain dispatch, nor a command by
             self.dispatched = 'unhandled' if r is None else 'passed' if self.passed_off else 'handled'
             return r
         finally:

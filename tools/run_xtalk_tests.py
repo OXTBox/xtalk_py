@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """run_xtalk_tests.py - the xTalk test bodies of OXT-BEYOND/tests/oxt_headless.py, run in the Python runtime (s1-19).
 
-    .venv/bin/python -I tools/run_xtalk_tests.py [--jobs 6] [--timeout 240] [--all] ~/projects/LIB_SCREENS/tests/t114_ready_screens.txt ...
+    .venv/bin/python -I tools/run_xtalk_tests.py [--jobs 6] [--timeout 240] [--all] [--view] ~/projects/LIB_SCREENS/tests/t114_ready_screens.txt ...
 
 The same file, the same helpers (ck), a third engine beside OXT-Beyond and LiveCode 9.6.3. One process a test, each with its
 own write folder under run_files/xtests/ (writes never reach the real files), so they can run side by side.
+--view: with a hidden window, so text is measured in the real fonts (without: 7 a letter).
 Printed: one line a test, then its FAIL / THREW lines (--all: every line). Exit status 1 when something failed.
 """
 import json, os, shutil, subprocess, sys, time
@@ -35,6 +36,16 @@ def child(path):
                   open(os.path.join(folder, 'manifest.json'), 'w'))
         rt = StackRuntime(folder, files_dir=os.path.join(work, 'files'))
         rt.start_programs = False
+        ticks = rt.tick
+
+        def tick(ms, budget=None):                       # `wait N with messages` takes real time, as in the engines: scripts
+            end = time.monotonic() + ms / 1000           # look at the milliseconds while they wait
+            ticks(ms, budget)
+            time.sleep(max(0, end - time.monotonic()))
+        rt.tick = tick
+        if os.environ.get('XTESTS_VIEW') == '1':
+            from xtalk.stack.view import View
+            View(rt, hidden=True)                    # the real fonts (a hidden window)
         for o, e in rt.load_errors:
             print('FAIL will not compile: %s %s' % (o, e))
         try:
@@ -76,6 +87,9 @@ def main(a):
             i = a.index(k)
             jobs, limit = (int(a[i + 1]), limit) if k == '--jobs' else (jobs, int(a[i + 1]))
             del a[i:i + 2]
+    if '--view' in a:
+        a.remove('--view')
+        os.environ['XTESTS_VIEW'] = '1'
     bad = 0
     with ThreadPoolExecutor(jobs) as pool:
         for path, out, err, dt in pool.map(lambda p: one(p, limit), [os.path.abspath(os.path.expanduser(p)) for p in a]):

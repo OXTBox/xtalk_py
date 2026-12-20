@@ -139,7 +139,7 @@ class Runtime(Interp):
         if self.lookup(name)[1] is not None:
             self.check_byref(name, kinds)
             r = self.invoke(name, vals)
-            self.result = r if isinstance(r, str) else ''
+            self.result = r if isinstance(r, (str, dict)) else ''
             return self.refs
         if name.lower() == 'convert' and vals:     # convert tD to dateItems: the variable changes
             v = self.convert_cmd(vals, words)
@@ -168,7 +168,7 @@ class Runtime(Interp):
         if self.lookup(name)[1] is not None:
             self.check_byref(name, [None if st is None else st[0] for st in setters])
             r = self.invoke(name, vals)
-            self.result = r if isinstance(r, str) else ''
+            self.result = r if isinstance(r, (str, dict)) else ''
             for i, v in self.refs.items():
                 if i < len(setters) and setters[i] is not None and setters[i][0] in ASSIGNABLE_BYREF_CMD:
                     setters[i][1](v)
