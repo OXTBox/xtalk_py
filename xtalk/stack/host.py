@@ -1538,7 +1538,7 @@ class StackHost(Host):
     def destroyed(self, st):
         """a closed stack with destroyStack true (and not the harvest's own): gone from memory"""
         rt = self.rt
-        if st is rt.harvest.main or str(st.props.get('destroystack', '')).lower() != 'true':
+        if st is rt.harvest.main or str(self.obj_prop(st, 'destroystack')).lower() != 'true':
             return
         if st in rt.harvest.stacks and getattr(st, 'mainstack', None) is st and not st.filename:
             rt.forget_stack(st)

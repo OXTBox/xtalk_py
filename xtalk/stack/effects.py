@@ -153,7 +153,17 @@ class Effects:
         l, t, r, b = o.rect
         pts = None if not o.points else tuple(None if q is None else (q[0] - l, q[1] - t) for q in o.points)
         return (r - l, b - t, v.scale, repr(sorted(fx.items())), pts, o.text, str(o.props),
-                id(getattr(o, 'imagedata', None)))
+                id(getattr(o, 'imagedata', None)), self.holes(o))
+
+    def holes(self, o):
+        """a moving GIF with see-through parts has another outline in every frame: the frame it is on; else None"""
+        rt = self.view.rt
+        pic = rt.picture(o) if o.type == 'image' else None
+        if pic is None or pic.frames < 2:
+            return None
+        if getattr(pic, 'holes', None) is None:
+            pic.holes = min(pic.frame(1)[3::4], default=255) < 255
+        return rt.image_frame(o, pic) if pic.holes else None
 
     def make(self, k, o):
         v = self.view

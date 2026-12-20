@@ -1001,6 +1001,74 @@ check('imageSource: sort takes the pictures along with their lines',
              '(the imageSource of char 2 of line 2 of field "L" is empty) & line 3 of field "L" & '
              '(the imageSource of char 2 of line 3 of field "L" is ia)'), 'a*trueb-truec*true')
 
+# s1-19 (20 Dec 2026): what LIB_SCREENS' menus need; every answer measured in LiveCode 9.6.3 and OXT-Beyond the same day
+rt = two_cards(logging_script())
+rt.open()
+check('repeat with ... to ... step -1 counts down, also a step worked out as it runs',
+      rt.run('put 1 into k\nrepeat with b = 8 to 5 step - k\nput b after t\nend repeat\nrepeat with b = 3 to 1 step -1\nput b after t\n'
+             'end repeat\nrepeat with b = 1 to 3 step -1\nput "!" after t\nend repeat\nreturn t'), '8765321')
+check('sort keeps a last return; after a last comma there is an empty item, sorted with the others',
+      rt.run('put "b" & cr & "a" & cr into t\nsort lines of t\nput "b,a," into u\nsort items of u\nreturn t & "|" & u'), 'a\nb\n|,a,b')
+check('lineOffset / itemOffset / wordOffset: the chunk the text is IN, counted after the skipped ones; wholeMatches: the whole chunk',
+      rt.run('put "a" & cr & "# the first" & cr & "item  x" & cr & "items y" into t\n'
+             'put lineOffset("item ", t) && lineOffset("item ", t, 1) && wordOffset("el", "hi hello el") && itemOffset("b", "xb,ab,b", 1) into r\n'
+             'set the wholeMatches to true\nreturn r && itemOffset("b", "xb,b") && lineOffset("item ", t)'), '3 2 2 1 2 0')
+check('offset counts after the skipped characters; an empty text is nowhere', rt.eval('offset("b","abcb",2) && offset("","abc") && lineOffset("","a")'), '2 0 0')
+check('put into a file in no folder: the result says so', rt.run('put "x" into url "binfile:/no_such_dir_q/a.txt"\nreturn the result'), "can't open file")
+rt.run('create invisible stack "S19"')
+check('delete a variable deletes the object it names; this card of stack "X" is X\'s',
+      rt.run('create graphic "Q" in card 1 of stack "S19"\nput it into tQ\ndelete tQ\nput there is a graphic "Q" of card 1 of stack "S19" into r\n'
+             'return r && the long id of this card of stack "S19"'), 'false card id 1002 of stack "S19"')
+rt.run('delete stack "S19"')
+check('delete stack: a stack a script made goes (ISSUES 0066)', rt.eval('there is a stack "S19"'), 'false')
+rt.run('create invisible stack "S20"\nset the destroyStack of stack "S20" to true\nclose stack "S20"')
+check('close a stack with destroyStack true: gone (the Game Player opening a game again)', any(x.name == 'S20' for x in rt.harvest.stacks), False)
+rt.set_script(rt.default_stack, 'command T.A\nput 5 into a["w"]\nreturn a\nend T.A\non T.Bad\nput 1 +\nend T.Bad\n')
+check('the result of set the script: "code,line,character" first, as the engine says it',
+      rt.run('create button "Z"\nset the script of button "Z" to "on foo" & cr & "put 1 +" & cr & "end foo"\nreturn line 1 of the result'), '114,2,5')
+rt.set_script(rt.default_stack, 'command T.A\nput 5 into a["w"]\nreturn a\nend T.A\n')
+check('a command that returns an array: the result is that array', rt.run('T.A\nput the result into r\nreturn r["w"] && (r is an array)'), '5 true')
+import struct as _st                              # noqa: E402
+
+
+def _gif(delays, w=4, h=2):
+    """a GIF of one-colour frames: every pixel its own LZW code after a clear, so no table grows"""
+    out = b'GIF89a' + _st.pack('<HHBBB', w, h, 0x80 | 1, 0, 0) + bytes([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255])
+    for k, d in enumerate(delays):
+        bits, n = 0, 0
+        for _ in range(w * h):
+            for c in (4, k % 3 + 1):
+                bits |= c << n
+                n += 3
+        bits |= 5 << n
+        data = bits.to_bytes((n + 10) // 8, 'little')
+        out += b'!\xf9\x04\x00' + _st.pack('<H', d // 10) + b'\x00\x00,' + _st.pack('<HHHHB', 0, 0, w, h, 0) + b'\x02' + bytes([len(data)]) + data + b'\x00'
+    return out + b';'
+
+
+from xtalk.stack.pictures import Picture, frame_at, next_change     # noqa: E402
+_p = Picture(_gif([100, 200, 100]))
+check('a GIF: its size, its frames, their times, the colour of each',
+      (_p.kind, _p.width, _p.height, _p.delays, [_p.frame(k)[:4] for k in (1, 2, 3, 1)]),
+      ('gif', 4, 2, [100, 200, 100], [b'\xff\x00\x00\xff', b'\x00\xff\x00\xff', b'\x00\x00\xff\xff', b'\xff\x00\x00\xff']))
+check('which frame shows when: round and round; with a count it ends on the last', [frame_at(_p, 1, t, n) for t, n in
+      ((0, -1), (99, -1), (100, -1), (299, -1), (300, -1), (400, -1), (500, -1), (400, 1), (9999, 2))], [1, 1, 2, 2, 3, 1, 2, 3, 3])
+check('... and how long until the next', (next_change(_p, 1, 150, -1), next_change(_p, 1, 9999, 2)), (150, None))
+rt.run('create image "Gif"')
+_o = rt.obj('image "Gif"')
+_o.rect = [100, 100, 200, 200]
+rt.host.set_prop('image "Gif"', 'text', _gif([100, 200, 100]).decode('latin-1'))
+check('a GIF put into an image: it takes its size about its middle, and plays by itself',
+      rt.eval('the rect of image "Gif" && the frameCount of image "Gif" && the repeatCount of image "Gif" && the currentFrame of image "Gif"'),
+      '148,149,152,151 3 -1 1')
+rt.tick(150)
+check('... the frame it is on', rt.eval('the currentFrame of image "Gif"'), '2')
+rt.run('set the repeatCount of image "Gif" to 0\nset the currentFrame of image "Gif" to 99')
+rt.tick(1000)
+check('... repeatCount 0 holds it; a frame past the end is the last', rt.eval('the currentFrame of image "Gif"'), '3')
+rt.run('put empty into image "Gif"')
+check('... emptied: no frames', rt.eval('the frameCount of image "Gif"'), '0')
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 
