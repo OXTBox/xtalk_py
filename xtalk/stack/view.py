@@ -1538,15 +1538,26 @@ class View:
         m = self.menu
         if not imgui.is_mouse_down(0):
             m['armed'] = True
-        imgui.set_next_window_pos(imgui.ImVec2(m['x'] * self.scale, m['y'] * self.scale), imgui.Cond_.always)
+        # all of it inside the window (the owner, 20 Dec: the ... menu opened 80% past the right edge): moved left / up as far as it
+        # must, scrolled when taller than the window. Its size is known once it was laid out (a first frame, not shown)
+        sw, sh = rl.get_screen_width(), rl.get_screen_height()
+        w, h = m.get('size', (0, 0))
+        x, y = max(0, min(m['x'] * self.scale, sw - w)), max(0, min(m['y'] * self.scale, sh - h))
+        imgui.set_next_window_pos(imgui.ImVec2(x, y), imgui.Cond_.always)
+        imgui.set_next_window_size_constraints(imgui.ImVec2(0, 0), imgui.ImVec2(sw, sh))
         if not m.get('focused'):                 # focus once: focusing every frame closes any open submenu
             imgui.set_next_window_focus()
             m['focused'] = True
         flags = (imgui.WindowFlags_.no_title_bar | imgui.WindowFlags_.always_auto_resize | imgui.WindowFlags_.no_move
                  | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_collapse)
+        imgui.push_style_var(imgui.StyleVar_.alpha, 1.0 if m.get('laid', 0) > 1 else 0.0)
         imgui.begin('##xtmenu', None, flags)
         self.menu_level(m['items'], 0)
+        size = imgui.get_window_size()
+        m['size'], m['rect'] = (size.x, size.y), (x, y, x + size.x, y + size.y)
+        m['laid'] = m.get('laid', 0) + 1
         imgui.end()
+        imgui.pop_style_var()
         if m.get('armed') and imgui.is_mouse_clicked(0) and not imgui.get_io().want_capture_mouse:
             m['done'] = True                     # a click outside the menu: closed, no pick
         if rl.is_key_pressed(rl.KEY_ESCAPE):
@@ -1564,12 +1575,21 @@ class View:
             if label == '-':
                 imgui.separator()
             elif kids:
-                if imgui.begin_menu(label + '##%d' % i, enabled):
+                opened = imgui.begin_menu(label + '##%d' % i, enabled)
+                self.item_at(pick)
+                if opened:
                     self.menu_level(kids, depth + 1)
                     imgui.end_menu()
             elif imgui.menu_item(label + '##%d' % i, '', False, enabled)[0]:
                 m['pick'] = pick
+            if label != '-' and not kids:
+                self.item_at(pick)
             i = j
+
+    def item_at(self, pick):
+        """where the menu item just drawn is, in window pixels (the checks look at it and click there)"""
+        a, b = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+        self.menu.setdefault('at', {})[pick] = (a.x, a.y, b.x, b.y)
 
     def reveal(self):
         """show a window kept hidden while its stack opened (show_after_open), at its size and place now"""

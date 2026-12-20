@@ -279,6 +279,46 @@ rt.run('set the fullScreen of this stack to false')
 frames(v)
 check('fullScreen off: scale and place back', (v.scale, v.place), (1.0, before))
 check('fullScreen off: title bar back', rl.is_window_state(rl.FLAG_WINDOW_UNDECORATED), False)
+
+
+# 12. a popup menu stays inside the window, its submenu too, and a click on an item is the pick (the owner, 20 Dec 2026)
+def play_menu(v, x, y, picks, seen):
+    """the real menu loop with a made-up mouse: over each of picks in turn, a click on the last"""
+    real, mouse, down, n = v.after_frame, [5.0, 5.0], [False], [0]
+    pos, isdown, clicked = rl.get_mouse_position, rl.is_mouse_button_down, rl.is_mouse_button_pressed
+
+    def after():
+        n[0] += 1
+        step, part = divmod(n[0] - 4, 8)
+        if n[0] >= 4 and step < len(picks):
+            at = v.menu.get('at', {}).get(picks[step])
+            if at:
+                seen[picks[step]] = at
+                mouse[:] = [(at[0] + at[2]) / 2, (at[1] + at[3]) / 2]
+            down[0] = step == len(picks) - 1 and part in (4, 5)
+        seen['menu'] = v.menu.get('rect')
+        if n[0] > 60:
+            v.menu['done'] = True                  # never hangs
+        real()
+    v.after_frame = after
+    rl.get_mouse_position = lambda: rl.Vector2(*mouse)
+    rl.is_mouse_button_down = lambda b: down[0] if b == 0 else False
+    try:
+        return v.menu_frames(rt.menu_items('One\nMore\n\tDeep\n\tDeeper\n-\nA longer line\nLast'), x, y)
+    finally:
+        v.after_frame, rl.get_mouse_position, rl.is_mouse_button_down = real, pos, isdown
+
+
+for corner, (mx, my) in (('right', (290, 20)), ('bottom right', (295, 195)), ('top left', (10, 10))):
+    seen = {}
+    pick = play_menu(v, mx, my, ['More', 'More|Deeper'], seen)
+    sw1, sh1 = rl.get_screen_width(), rl.get_screen_height()
+    inside = [k for k, (a, b, c, d) in seen.items() if a < 0 or b < 0 or c > sw1 + .5 or d > sh1 + .5]
+    check('a menu opened at the %s: all of it inside the window, the submenu too' % corner, inside, [])
+    check('... and the submenu item clicked is the pick', pick, 'More|Deeper')
+seen = {}
+play_menu(v, 10, 10, ['Last'], seen)
+check('a menu with room opens where it was asked', seen['menu'][:2], (10 * v.scale, 10 * v.scale))
 rl.close_window()
 
 print('%d of %d window rule checks pass' % (N[0] - len(BAD), N[0]))
