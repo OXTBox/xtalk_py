@@ -466,6 +466,9 @@ class StackRuntime:
         """a script-only stack file (`script "Name"`, then its script) as a stack in memory; the one already
         loaded when a stack of that name is there"""
         from .model import Stack
+        with open(path, 'rb') as f:
+            if f.read(4) == b'REVO':           # a saved LiveCode stack: its controls are in there, we cannot read them
+                raise XtError("can't read a binary stack file here: %s (harvest it first)" % path)
         text = open(path, encoding='utf-8', errors='replace').read().lstrip('\ufeff').replace('\r\n', '\n')
         m = re.match(r'\s*script\s+"([^"]*)"', text)
         name = m.group(1) if m else os.path.splitext(os.path.basename(path))[0]

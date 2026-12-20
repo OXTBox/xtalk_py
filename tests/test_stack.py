@@ -1036,6 +1036,12 @@ check('... go first, then shown: that one too', rt.default_stack.name, 'S23')
 rt.run('delete stack "S23"')
 check('the folder = the defaultFolder', rt.run('put the folder into was\nset the folder to "/tmp"\nput the defaultFolder into r\nset the folder to was\n'
       'return r && (the folder is was)'), '/tmp true')
+rt.run('create invisible stack "S24"')
+check('the mode of a stack: 1 open, 0 closed', rt.run('put the mode of stack "S24" into r\nclose stack "S24"\nreturn r && the mode of stack "S24"'), '1 0')
+rt.run('delete stack "S24"')
+with tempfile.TemporaryDirectory() as _d:
+    open(os.path.join(_d, 'B.livecode'), 'wb').write(b'REVO7000' + bytes(40))
+    check('a binary stack file is not taken for an empty stack', rt.eval('there is a stack "%s/B.livecode"' % _d), 'false')
 check('ceil and floor', rt.eval('floor(-2.1) && ceil(-2.1) && ceil(3)'), '-3 -2 3')
 rt.run('create invisible stack "S20"\nset the destroyStack of stack "S20" to true\nclose stack "S20"')
 check('close a stack with destroyStack true: gone (the Game Player opening a game again)', any(x.name == 'S20' for x in rt.harvest.stacks), False)

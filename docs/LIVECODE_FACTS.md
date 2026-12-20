@@ -719,13 +719,18 @@ delete... messages, no focusOut and runs no setProp / getProp handlers yet.
 - **An image given a GIF** (`put tBytes into image`): `the frameCount`, `the currentFrame` (kept within 1 and the count); a new GIF has
   repeatCount -1 and plays, 0 holds it, n ends on the last frame; hidden, it does not go on. Without lockLoc the image takes the picture's
   size about its middle. Emptied: frameCount 0, frame 1, the rect stays.
-- **9.6.3 draws some optimized GIFs wrong** when a script jumps to a frame (Grid Sprint 8 to 11, 186, 372): a see-through pixel over
-  another colour table. Ours was nearer the whole picture in 8472 of 8473 such pixels, so ours stays.
-- **measureText(text, object, "size")**: width, height; the height is the size x 1.19 + 1 (15, 29, 43 at 12, 24, 36). A button's
-  formattedWidth / Height: that and its margins.
-- **destroyStack true, then close**: inside one running handler, headless, both engines still find the stack; here it goes at once.
+- **Optimized GIFs, 9.6.3** (110 frames of 14 of our small GIFs, reached with `set the currentFrame`): 101 came out as ours, 9 did not (Grid
+  Sprint 8 to 12, 186, 372; Antack 106; Antack Fresh 167). In all but one of the pixels looked at, ours was nearer the whole-picture copy of the GIF, so
+  ours stays. Why the engine differs is not known; frames playing by themselves were not compared.
+- **measureText(text, object, "size")**: width, height. On Windows (the standalone, "Hello World RESUME" at 12, 24, 36): Segoe UI 114,18 228,36 343,53;
+  Arial 116,18 232,31 349,48; Consolas 118,17 237,32 356,49; Verdana 123,16 247,33 370,49; Impact 97,19 194,33 291,51; Georgia 119,18 238,31 357,49;
+  Book Antiqua 119,19 238,32 357,47. Ours is 1 to 8% narrower. The Linux engines have one fallback font for all: no use for this.
+  A button's formattedWidth / Height: that and its margins.
+- **destroyStack true, then close**: inside one running handler, headless, both engines still find the stack. What a shown window does was not
+  measured; here it goes at once.
 - **the fontNames**: every family on the computer. A font other than Segoe UI is drawn at its own height (raylib scales a font's whole box;
   LiveCode's textSize is the letters' own size), standing on the same line.
 - **go to a hidden stack** (`go stack`, `go card 1 of stack`, `go invisible stack`): it becomes the defaultStack and stays hidden. Open messages
   go to it only when it was closed (`create stack` counts as open).
 - **floor(-2.1)** is -3, **ceil(-2.1)** is -2.
+- **the mode of a stack**: 1 while it is open, also hidden; 0 closed.

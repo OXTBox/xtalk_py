@@ -643,6 +643,8 @@ class StackHost(Host):
         if p in ('filename', 'effective filename') and o.type == 'stack':
             st = o if p == 'filename' else o.mainstack or o
             return getattr(st, 'filename', '')
+        if p == 'mode' and o.type == 'stack':          # 1 open (hidden too), 0 closed (measured 20 Dec)
+            return '1' if id(o) in self.rt.opened else '0'
         r = self.obj_prop(o, p)
         return r
 
@@ -1161,7 +1163,9 @@ class StackHost(Host):
             size = int(float(self.rt.inherit(o, 'textSize') or 12))
         except ValueError:
             size = 12
-        return int(round(self.rt.measure(o, text))), int(size * 1.19) + 1        # 15, 29, 43 at 12, 24, 36 (measured)
+        face = str(self.rt.inherit(o, 'textFont') or 'segoe ui').strip().lower()
+        tall = 1.48 if face.startswith('segoe ui') else 1.35       # measured 20 Dec on Windows: Segoe UI 18, 36, 53 at 12, 24, 36;
+        return int(round(self.rt.measure(o, text))), int(round(size * tall))      # six others 16 to 19, 31 to 33, 47 to 51
 
     def measure_text(self, text, desc, mode=''):
         """measureText(text, object [, "size" / "width"]): as wide as it would be there"""
