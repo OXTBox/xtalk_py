@@ -5,7 +5,8 @@ the pause screen, the option pages and the GAMES list as they are in LiveCode an
     tools/play_xt.sh GameList                     the window, to play (or: SquadBuggy, DotMaze, ... any game's name)
     .venv/bin/python -I tools/play_xt.py GameList 'frames 60' 'key down' 'snap out.png' errors      hidden: steps, as tools/xtpy
 
-tools/xtpy GAME plays through the xt3d test bench instead (raylib's drawing). What a game writes stays in run_files here."""
+tools/xtpy GAME plays through the xt3d test bench instead (raylib's drawing). In the shown window
+what a game writes (scores, options) is real, as in the Game Player; hidden, it stays in a test folder."""
 import json, os, shutil, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
