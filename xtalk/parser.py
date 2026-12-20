@@ -253,6 +253,9 @@ class Parser:
         """the rest of a line as words and expressions: used for the script's own commands and the
         engine's (go, send, show, lock...). ('w', word) or ('e', expr)"""
         parts = []
+        if self.is_word('function') and self.i and str(self.peek(-1)[1]).lower() == 'dispatch':
+            self.i += 1                # dispatch function (<expression>) to X: the word, not a call of "function"
+            parts.append(('e', ('str', 'function')))
         while self.peek()[0] not in ('nl', 'eof') and not self.is_word('else'):
             k, s, _ = self.peek()
             if k == 'id' and s.lower() in PREPS:

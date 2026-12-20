@@ -37,6 +37,13 @@ TITLE_BAR = 32            # pixels of window frame above the card (WSLg's title 
 GRIP = 14                 # the resize grip in the lower-right corner, in pixels
 
 
+def font_names():
+    """the fontNames: the families above whose regular file is on this computer, a name a line"""
+    names = {'segoe ui': 'Segoe UI'}
+    return '\n'.join(sorted(names.get(f, f.title()) for f, files in FAMILIES.items()
+                            if any(os.path.isfile(os.path.join(d, files[0] + '.ttf')) for d in FONT_DIRS)))
+
+
 def windows_scale():
     """Windows' display scaling (Settings > Display > Scale: 125% -> 1.25). LiveCode on Windows draws at it;
     WSLg draws our window at one pixel a unit (measured 26 Nov: monitor 1920x1080, window DPI 1.0), so
@@ -821,7 +828,10 @@ class View:
                 rl.draw_ellipse(int(cx), int(cy), rc.width / 2, rc.height / 2, fill)
             rl.draw_ellipse_lines(int(cx), int(cy), rc.width / 2, rc.height / 2, line)
         elif style in ('line', 'polygon', 'curve'):
-            pts = o.points or [[o.rect[0], o.rect[1]], [o.rect[2], o.rect[3]]]
+            pts = o.points                        # no points: nothing to draw (ISSUES 0064, 0034: a glowing line
+            if pts is None and style == 'line' and o.node.get('rect'):     # across the card); a harvested line without
+                pts = [[o.rect[0], o.rect[1]], [o.rect[2], o.rect[3]]]     # its points: corner to corner
+            pts = pts or []
             if style == 'polygon' and filled:
                 self.fill_polygon([p for p in pts if p is not None], fill)
             run = []

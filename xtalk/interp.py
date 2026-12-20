@@ -387,6 +387,11 @@ class Interp:
             arr.pop(key[-1], None)
 
     def cut(self, text, kind, a, b):
+        if kind == 'word':                      # through the last word: the space before it goes and all after it
+            sp = ch.spans(text, 'word')             # (measured 20 Dec in both engines: " a b " without b is " a")
+            r = ch._range(len(sp), a, a if b is None else b)
+            if r is not None and r[0] > 0 and r[1] == len(sp) - 1:
+                return text[:sp[r[0] - 1][1]]
         kw = self.delims()
         sp = ch.spans(text, kind, **kw)
         n = len(sp)
@@ -628,9 +633,11 @@ class Interp:
     def host_command(self, fr, name, parts):
         """a command the host does (go, show, dispatch...): its value is the result; a command that sets `it`
         (dispatch: handled / unhandled / passed, measured 27 Nov) leaves that in host.cmd_it"""
-        self.host.cmd_it = None
+        self.host.cmd_it, self.host.cmd_keep, was = None, False, self.result
         r = self.host.command(name, parts) or ''
         self.result = r if isinstance(r, dict) else to_text(r)     # dispatch function ...: the array it gave back
+        if self.host.cmd_keep:
+            self.result = was
         v = getattr(self.host, 'cmd_it', None)
         if v is not None:
             self.host.cmd_it = None
@@ -955,7 +962,8 @@ class Interp:
 
     MAY_BE_EMPTY = {'keysdown', 'pendingmessages', 'frontscripts', 'backscripts', 'focusedobject', 'selection', 'selectedtext', 'selectedfield', 'selectedline', 'selectedchunk',
                     'target', 'mousecontrol', 'clicktext', 'clickline', 'clickchunk', 'clickfield', 'foundtext',
-                    'stacksinuse', 'loadedextensions', 'clipboard', 'files', 'detailed files', 'folders', 'detailed folders', 'mousestack'}
+                    'stacksinuse', 'loadedextensions', 'clipboard', 'files', 'detailed files', 'folders', 'detailed folders', 'mousestack',
+                    'scriptparsingerrors'}
 
     def e_idx(self, e, fr):
         if self.getvar_arr(fr, e[1]) is None:
@@ -1080,6 +1088,9 @@ class Interp:
             return 'true' if is_numeric_text(v) and float(v) == int(float(v)) and 'e' not in v.lower() and '.' not in v else 'false'
         if t == 'boolean':
             return 'true' if v in ('true', 'false') else 'false'
+        if t in ('color', 'colour'):              # a name, #RGB, #RRGGBB or three numbers of any size (measured 20 Dec)
+            from .stack.styled import parse_colour
+            return 'true' if v.count(',') in (0, 2) and parse_colour(v) is not None else 'false'
         return 'false'
 
     def e_count(self, e, fr):

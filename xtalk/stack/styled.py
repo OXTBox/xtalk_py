@@ -31,6 +31,8 @@ def parse_colour(v):
     t = str(v or '').strip().lower()
     if not t:
         return None
+    if t.startswith('#') and len(t) == 4:        # #F80 is #FF8800
+        t = '#' + ''.join(c * 2 for c in t[1:])
     if t.startswith('#') and len(t) == 7:
         try:
             return (int(t[1:3], 16), int(t[3:5], 16), int(t[5:7], 16))

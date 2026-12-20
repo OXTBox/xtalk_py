@@ -203,7 +203,8 @@ class StackRuntime:
             pass
         self.fast = (os.environ.get('XTALK_INTERP', '') != '1') if fast is None else fast
         self.harvest = Harvest(os.path.expanduser(folder))
-        self.default_stack = self.harvest.main
+        self.default_stack = self.harvest.main     # the stack the window shows
+        self.script_default = None                 # set the defaultStack: see work_stack
         self.G = {}
         self.props = {'itemdelimiter': ',', 'linedelimiter': '\n', 'numberformat': '0.######', 'casesensitive': 'false'}
         CASE[0] = False                 # a new stack starts at LiveCode's default
@@ -248,7 +249,7 @@ class StackRuntime:
         self.hover = None              # the control the mouse is in, as far as mouseEnter/mouseLeave go
         self.on_menu = None            # the window: show a menu, return the pick (text) or None
         self.on_dialog = None          # the window: show answer/ask, return (it, the result)
-        self.templates = {}            # (stack, type) -> the templateGraphic (Button...) object
+        self.templates = {}            # type -> the templateGraphic (Button...) object
         self.dialog_answers = []       # no window (tests): replies to answer/ask in order (None = Cancel)
         self.menu_choices = []         # no window (tests): the picks to make, in order (None = close the menu)
         self.menus = []                # every menu shown: (button name, [item labels])
@@ -491,9 +492,40 @@ class StackRuntime:
         self.stop_using(st)
         if st in self.harvest.stacks and st is not self.harvest.main:
             self.harvest.stacks.remove(st)
-        for x in [st] + st.children + [c for card in st.children for c in card.flat()]:
-            self.ctx.pop(id(x), None)
+        gone = [st] + st.children + [c for card in st.children for c in card.flat()]
+        ids = {id(x) for x in gone}
+        for x in gone:                         # everything kept by id(): a new object may get the same one
+            for kept in (self.ctx, self.ctx_cache, self._rows):
+                kept.pop(id(x), None)
+        self.opened.discard(id(st))
+        self.shown_before = [x for x in self.shown_before if x is not st]
+        self.timers = [t for t in self.timers if id(t[2]) not in ids]      # its pending messages (measured 20 Dec)
+        heapq.heapify(self.timers)
+        if self.focused is not None and id(self.focused) in ids:
+            self.focused = None
+        for attr in ('hover', 'pressed', 'thumb_drag', 'scroll_drag', 'sel_drag'):
+            if id(getattr(self, attr, None)) in ids:
+                setattr(self, attr, None)
+        if self.grabbed is not None and id(self.grabbed[0]) in ids:
+            self.grabbed = None
+        self.fx_version = getattr(self, 'fx_version', 0) + 1               # the window looks for its glows again
         self.names_changed()
+
+    @property
+    def work_stack(self):
+        """the defaultStack: what `this stack`, `this card` and a name without "of" mean. The shown stack, or the one a
+        script set, until it goes to a stack, that one closes, or the script is done (measured 20 Dec: a set one is
+        kept through waits and their timed messages; afterwards the person's window is the one that counts)"""
+        st = self.script_default
+        return st if st is not None and st in self.harvest.stacks else self.default_stack
+
+    def font_names(self):
+        """the fontNames: the faces whose files are here (the window's own list; without it, none)"""
+        try:
+            from .view import font_names
+        except ImportError:                    # no raylib: nothing is drawn, so no face either
+            return ''
+        return font_names()
 
     def contexts(self, o):
         """the script contexts on o's message path (kept until a script, a library or an object changes)"""
@@ -535,8 +567,10 @@ class StackRuntime:
 
     def unlock_when_done(self):
         """the last running handler ended (an error too): the lock goes with it, as the lockMessages does"""
-        if not self.running and 'lockmessages' in self.props:
-            self.props['lockmessages'] = 'false'
+        if not self.running:
+            self.script_default = None         # and the defaultStack is the shown one again
+            if 'lockmessages' in self.props:
+                self.props['lockmessages'] = 'false'
 
     def engine_message(self, o, msg, args=()):
         """a message the engine sends by itself because a script did something (cards and stacks opening and
@@ -592,10 +626,14 @@ class StackRuntime:
                                         (text.split() or [''])[0], self.host.long_id(o)))
         return '\n'.join(out)
 
-    def wait(self, ms):
-        """`wait`: time passes; a window keeps drawing (on_wait), timers wait for the next tick"""
+    def wait(self, ms, messages=False):
+        """`wait`: time passes; a window keeps drawing (on_wait), timers wait for the next tick. With no window,
+        `with messages` runs the pending messages that come due (in the window they still wait)"""
         if self.on_wait is not None:
             self.on_wait(ms)
+        elif messages:
+            self.tick(ms)
+            return
         self.clock += ms
 
     def tick(self, ms, budget=None):
@@ -679,6 +717,7 @@ class StackRuntime:
 
     def go_card(self, card):
         st = card.stack
+        self.script_default = None             # go: the defaultStack is where it went (measured 20 Dec)
         if st.current is card and st is self.default_stack:
             return                     # go to the card already shown: no messages (measured 26 Nov)
         if not self._nav:              # a new visit: the recent cards after this point are dropped

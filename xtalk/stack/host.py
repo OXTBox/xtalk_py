@@ -209,7 +209,7 @@ class StackHost(Host):
     @property
     def current(self):
         """what `this card` / `this stack` name (the interpreter asks for it)"""
-        st = self.rt.default_stack
+        st = self.rt.work_stack
         return {'card': self.long_id(st.current), 'stack': self.long_id(st), 'background': self.long_id(st.current)}
 
     @current.setter
@@ -224,12 +224,10 @@ class StackHost(Host):
 
     def template(self, typ):
         """the templateGraphic (Button...): an object whose settings the next create copies"""
-        st = self.rt.default_stack
-        key = (id(st), typ)
-        t = self.rt.templates.get(key)
+        t = self.rt.templates.get(typ)         # one for the whole program, whatever stack a script works in
         if t is None:
-            t = Obj(typ, {'type': typ, 'rect': list(self.TEMPLATE_RECT)}, st, None)
-            self.rt.templates[key] = t
+            t = Obj(typ, {'type': typ, 'rect': list(self.TEMPLATE_RECT)}, self.rt.work_stack, None)
+            self.rt.templates[typ] = t
         return t
 
     def resolve(self, desc, must=True):
@@ -274,7 +272,7 @@ class StackHost(Host):
             if seg[0][0] == 'id' and seg[0][1].lower() == 'this':
                 seg = seg[1:]
                 kind = TYPE.get(seg[0][1].lower())
-                st = stack or rt.default_stack
+                st = stack or rt.work_stack
                 target = st if kind == 'stack' else st.current
                 if kind == 'stack':
                     stack = target
@@ -304,7 +302,7 @@ class StackHost(Host):
                 if stack is None:
                     return None
                 continue
-            st = stack or (card.stack if card else rt.default_stack)
+            st = stack or (card.stack if card else rt.work_stack)
             if kind == 'card':
                 card = self._pick(st.children, how, val)
                 target = card
@@ -397,9 +395,11 @@ class StackHost(Host):
         rt.fx_version = getattr(rt, 'fx_version', 0) + 1     # the template may carry an effect
         if typ == 'stack':
             return self.create_stack(name, invisible)
-        st = rt.default_stack
+        # in the stack of the card or group named; with none named, in the defaultStack (measured 20 Dec)
+        parent = self.resolve(group) if group and typ != 'card' else None
+        st = parent.stack if parent is not None else rt.work_stack
         new_id = max([st.id] + list(st.ids.keys())) + 1
-        t = rt.templates.get((id(st), typ))
+        t = rt.templates.get(typ)
         if typ == 'card':
             o = Obj('card', {'type': 'card', 'name': name, 'id': new_id}, st, st)
             o.number = len(st.children) + 1
@@ -407,10 +407,12 @@ class StackHost(Host):
             st.children.append(o)
             rt.go_card(o)
             return self.name_of(o, 'long')
-        parent = self.resolve(group) if group else st.current
+        if parent is None:
+            parent = st.current
         if parent.type not in ('card', 'group'):
             raise XtError("create: can't create in %s" % self.name_of(parent))
-        node = {'type': typ, 'name': name, 'id': new_id, 'layer': len(st.current.flat()) + 1}
+        card = parent if parent.type == 'card' else parent.card or st.current
+        node = {'type': typ, 'name': name, 'id': new_id, 'layer': len(card.flat()) + 1}
         o = Obj(typ, node, st, parent)
         if t is not None:
             o.props = Props(t.props)
@@ -419,7 +421,7 @@ class StackHost(Host):
         if t is not None and t.rect != self.TEMPLATE_RECT:
             o.rect = list(t.rect)
         else:
-            w, h = st.current.width, st.current.height
+            w, h = card.width, card.height
             cx, cy = w // 2, h // 2
             o.rect = [cx - 64, cy - 16, cx + 64, cy + 16]
         if invisible:
@@ -427,7 +429,7 @@ class StackHost(Host):
         st.ids[new_id] = o
         parent.children.append(o)
         rt.changed = True
-        return self.name_of(o, 'long')
+        return self.long_id(o)                 # by its ids, the groups it is in too (measured 20 Dec)
 
     def create_stack(self, name, invisible):
         """create [invisible] stack "X" (measured 27 Nov, LIVECODE_FACTS): a main stack of its own with one card
@@ -454,11 +456,20 @@ class StackHost(Host):
         rt = self.rt
         rt.paths_changed()
         o = self.resolve(desc)
-        if o.type == 'stack' and getattr(o, 'filename', None) and o is not rt.harvest.main:
-            rt.forget_stack(o)                 # a script-only stack loaded from its file
+        if o.type == 'stack' and o is not rt.harvest.main:
+            # a stack made by create stack, loaded from its file, or a substack (ISSUES 0066). Measured 20 Dec in both
+            # engines: an open one gets closeCard and closeStack, then deleteStack, all to its card; its pending messages
+            # go; the defaultStack is the stack before it again
+            if id(o) in rt.opened:
+                if o is rt.first_stack and o is not rt.default_stack:
+                    rt.first_stack = rt.default_stack
+                rt.leave_stack(o, closing=True)
+            if o.current is not None:
+                rt.engine_message(o.current, 'deleteStack')
+            rt.forget_stack(o)
             return
         if o.type == 'stack':
-            raise XtError("delete: can't delete a stack here")
+            raise XtError("delete: can't delete the program's own stack")
         holder = o.stack if o.type == 'card' else o.parent
         if holder is None or o not in holder.children:
             raise XtError("delete: can't delete that")
@@ -597,9 +608,9 @@ class StackHost(Host):
     def count(self, kind, parent):
         k = TYPE.get(kind.lower(), kind.rstrip('s'))
         if k == 'card':
-            st = self.resolve(parent) if parent else self.rt.default_stack
+            st = self.resolve(parent) if parent else self.rt.work_stack
             return len(st.children)
-        where = self.resolve(parent) if parent else self.rt.default_stack.current
+        where = self.resolve(parent) if parent else self.rt.work_stack.current
         if where.type == 'stack':
             where = where.current
         return sum(1 for o in where.flat() if k == 'control' or o.type == k)
@@ -650,7 +661,7 @@ class StackHost(Host):
         if p == 'topstack':                    # stack "Name" (measured 25 Nov)
             return 'stack "%s"' % rt.default_stack.name
         if p == 'defaultstack':                # stack "Name" (measured 25 Nov, twice: the short name of it is the
-            return 'stack "%s"' % rt.default_stack.name    # name; the short name of a bare name is an error)
+            return 'stack "%s"' % rt.work_stack.name     # name; the short name of a bare name is an error)
         if p == 'screenmouseloc':              # the mouseLoc on the screen: the stack's top left + the mouseLoc
             r = getattr(rt.default_stack, 'rect', None) or [0, 0, 0, 0]
             return '%d,%d' % (int(r[0]) + rt.mouse[0], int(r[1]) + rt.mouse[1])
@@ -672,6 +683,10 @@ class StackHost(Host):
             return '0,0,1536,864'
         if p == 'screenloc':                   # the middle of the screenRect (the xt3d bench centres itself, x1-04)
             return '768,432'
+        if p == 'fontnames':                   # one a line: the faces the window can draw, under the names scripts ask
+            return rt.font_names()             # for (any other name is drawn with Segoe UI, as LiveCode draws its default)
+        if p == 'version':                     # the engine whose behaviour this runtime copies (measured 20 Dec)
+            return '9.6.3'
         if p == 'environment':                 # we run stacks the way a standalone does
             return 'standalone application'
         if p == 'loadedextensions':            # xt3d (the raylib bridge) when its Python twin is installed
@@ -715,8 +730,9 @@ class StackHost(Host):
             v = str(v)                        # the getter gives stack "X"); a name we don't know stays as given
             nm = v[7:-1] if v.startswith('stack "') and v.endswith('"') else v
             st = rt.harvest.stack(nm)
+            rt.props.pop('defaultstack', None)     # read back from the stack itself (global_prop)
             if st is not None:
-                rt.props['defaultstack'] = 'stack "%s"' % st.name
+                rt.script_default = st         # what `this stack` and a name without "of" mean from here on
             return
         if name == 'defaultfolder':           # set the defaultFolder: where files() / folders() look
             p = self.real_path(v)
@@ -819,6 +835,9 @@ class StackHost(Host):
             return str(o.layer)
         if p in ('text', 'menuitems'):
             return o.text
+        if p in ('backgroundpixel', 'foregroundpixel'):    # the colour as one number, red highest (as Windows; the Linux
+            c = styled.parse_colour(next((o.props[k] for k in o.props.keys_for(p[:10] + 'Color')), ''))   # servers give blue highest)
+            return str(c[0] * 65536 + c[1] * 256 + c[2]) if c else '0'
         if p == 'htmltext':
             return styled.to_html(o.text, o.styles)
         if p in ('formattedheight', 'formattedwidth') and o.type == 'field':
@@ -1269,7 +1288,7 @@ class StackHost(Host):
             return ''
         if name == 'reset':                  # reset the templateGraphic: back to the plain one
             if es and es[0].lower().replace('the ', '') in self.TEMPLATES:
-                rt.templates.pop((id(rt.default_stack), self.TEMPLATES[es[0].lower().replace('the ', '')]), None)
+                rt.templates.pop(self.TEMPLATES[es[0].lower().replace('the ', '')], None)
             return ''
         if name in ('enable', 'disable'):
             if es:
@@ -1289,7 +1308,8 @@ class StackHost(Host):
                 return ''                      # window): nothing to close, the game goes on
             return self.close_stack_obj(o)
         if name == 'wait':
-            rt.wait(self.wait_ms(parts))
+            rt.wait(self.wait_ms(parts), messages=('w', 'messages') in parts or
+                    any(k == 'e' and to_text(v).lower() == 'messages' for k, v in parts[1:]))
             return ''
         if name == 'put':
             return ''
@@ -1517,6 +1537,7 @@ class StackHost(Host):
         if name == 'dispatch':
             r = rt.dispatch(target, msg, args)
             self.cmd_it = rt.dispatched        # it = handled / unhandled / passed (the interpreter puts it)
+            self.cmd_keep = rt.dispatched == 'unhandled'   # the result stays what it was (both engines, 20 Dec)
             return r if isinstance(r, (str, dict)) else ''   # an array too: dispatch function (both engines, 19 Dec)
         if delay is not None:
             return str(rt.after(delay, target, msg))
