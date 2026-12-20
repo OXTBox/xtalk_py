@@ -1595,6 +1595,7 @@ BUILTINS = {
     'abs': lambda it, fr, x: numstr(abs(_n(x))),
     'sqrt': lambda it, fr, x: numstr(math.sqrt(_n(x))) if _n(x) >= 0 else (_ for _ in ()).throw(XtError('expression: bad operand')),
     'trunc': f_trunc,
+    'ceil': lambda it, fr, x: numstr(math.ceil(_n(x))), 'floor': lambda it, fr, x: numstr(math.floor(_n(x))),
     'min': f_min, 'max': f_max,
     'sin': f_matheq(math.sin), 'cos': f_matheq(math.cos), 'tan': f_matheq(math.tan),
     'atan': f_matheq(math.atan), 'asin': f_matheq(math.asin), 'acos': f_matheq(math.acos), 'atan2': f_matheq(math.atan2), 'exp': f_matheq(math.exp),

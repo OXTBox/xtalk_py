@@ -789,6 +789,9 @@ class StackRuntime:
     def go_card(self, card):
         st = card.stack
         self.script_default = None             # go: the defaultStack is where it went (measured 20 Dec)
+        if st is not self.default_stack and st is not self.first_stack and str(self.host.obj_prop(st, 'visible')).lower() == 'false':
+            self.go_hidden(st, card)
+            return
         if st.current is card and st is self.default_stack:
             return                     # go to the card already shown: no messages (measured 26 Nov)
         if not self._nav:              # a new visit: the recent cards after this point are dropped
@@ -826,6 +829,21 @@ class StackRuntime:
             self.engine_message(card, 'openBackground')
         self.engine_message(card, 'openCard')
         self.changed = True
+
+    def go_hidden(self, st, card):
+        """go to a card of a hidden stack (go stack, go card, go invisible): it is the defaultStack and gets its messages, and
+        stays hidden, so the window goes on showing what it showed (measured 20 Dec, both engines: LIB_AUDIO's players)"""
+        old, st.current = st.current, card
+        self.script_default = st
+        if id(st) not in self.opened:
+            self.opened.add(id(st))
+            self.send_open(card)
+        elif old is not card:
+            if old is not None:
+                self.engine_message(old, 'closeCard')
+            self.engine_message(card, 'preOpenCard')
+            self.engine_message(card, 'openCard')
+        self.script_default = st
 
     def visible(self, o):
         v = self.host.obj_prop(o, 'visible')

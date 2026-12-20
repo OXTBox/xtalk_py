@@ -719,7 +719,7 @@ class StackHost(Host):
             return rt.props.get('navigationarrows', 'true')
         if p == 'tool':
             return getattr(rt, 'tool', 'browse tool')
-        if p == 'defaultfolder':
+        if p in ('defaultfolder', 'folder'):
             return rt.host.default_folder
         if p in ('files', 'folders'):
             return self.list_dir(p)
@@ -744,7 +744,7 @@ class StackHost(Host):
             if st is not None:
                 rt.script_default = st         # what `this stack` and a name without "of" mean from here on
             return
-        if name == 'defaultfolder':           # set the defaultFolder: where files() / folders() look
+        if name in ('defaultfolder', 'folder'):           # set the defaultFolder: where files() / folders() look
             p = self.real_path(v)
             if os.path.isdir(p):
                 self.default_folder = p
@@ -1326,6 +1326,9 @@ class StackHost(Host):
                     o.props['visible'] = 'true' if name == 'show' else 'false'
                     if name == 'hide':
                         rt.leave_stack(o, closing=False)
+                    elif o is rt.script_default and o is not rt.default_stack and id(o) in rt.opened:
+                        rt.shown_before.append(rt.default_stack)      # a script went to it while it was hidden: now it shows
+                        rt.default_stack, rt.changed = o, True
                     return ''
                 o.props['visible'] = 'true' if name == 'show' else 'false'
                 rt.changed = True
@@ -1645,6 +1648,13 @@ class StackHost(Host):
         t = re.sub(r'^\s*to\s+', '', text.strip(), flags=re.I)
         st = rt.default_stack
         low = t.lower()
+        m = re.match(r'invisible\s+', low)
+        if m:                                  # go invisible stack "X": open, the defaultStack, not shown (measured 20 Dec)
+            o = self.resolve(t[m.end():])
+            st = o if o.type == 'stack' else o.stack
+            st.props['visible'] = 'false'
+            rt.go_hidden(st, st.current if o is st else o)
+            return
         if low.startswith('next'):
             i = st.children.index(st.current)
             card = st.children[(i + 1) % len(st.children)]

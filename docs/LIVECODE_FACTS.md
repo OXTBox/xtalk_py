@@ -726,3 +726,6 @@ delete... messages, no focusOut and runs no setProp / getProp handlers yet.
 - **destroyStack true, then close**: inside one running handler, headless, both engines still find the stack; here it goes at once.
 - **the fontNames**: every family on the computer. A font other than Segoe UI is drawn at its own height (raylib scales a font's whole box;
   LiveCode's textSize is the letters' own size), standing on the same line.
+- **go to a hidden stack** (`go stack`, `go card 1 of stack`, `go invisible stack`): it becomes the defaultStack and stays hidden. Open messages
+  go to it only when it was closed (`create stack` counts as open).
+- **floor(-2.1)** is -3, **ceil(-2.1)** is -2.

@@ -1021,6 +1021,22 @@ check('delete a variable deletes the object it names; this card of stack "X" is 
              'return r && the long id of this card of stack "S19"'), 'false card id 1002 of stack "S19"')
 rt.run('delete stack "S19"')
 check('delete stack: a stack a script made goes (ISSUES 0066)', rt.eval('there is a stack "S19"'), 'false')
+check('go invisible stack: the defaultStack, not shown; open messages only when it was closed',
+      rt.run('put the defaultStack into was\ncreate invisible stack "S21"\nset the script of stack "S21" to "on openStack" & cr & "global gI" & cr & '
+             '"put 1 after gI" & cr & "end openStack"\nglobal gI\nput empty into gI\ngo invisible stack "S21"\nput gI & the short name of the defaultStack into r\n'
+             'close stack "S21"\ngo invisible stack "S21"\nput "," & gI & the visible of stack "S21" after r\nset the defaultStack to was\n'
+             'delete stack "S21"\nreturn r'), 'S21,1false')
+rt.run('create invisible stack "S22"\ngo card 1 of stack "S22"')
+check('go to a card of a hidden stack: the window goes on showing its own', rt.default_stack.name == 'S22', False)
+rt.run('show stack "S22"\ngo stack "S22"')
+check('... shown first, then go: that one', rt.default_stack.name, 'S22')
+rt.run('delete stack "S22"')
+rt.run('create invisible stack "S23"\ngo stack "S23"\nshow stack "S23"')
+check('... go first, then shown: that one too', rt.default_stack.name, 'S23')
+rt.run('delete stack "S23"')
+check('the folder = the defaultFolder', rt.run('put the folder into was\nset the folder to "/tmp"\nput the defaultFolder into r\nset the folder to was\n'
+      'return r && (the folder is was)'), '/tmp true')
+check('ceil and floor', rt.eval('floor(-2.1) && ceil(-2.1) && ceil(3)'), '-3 -2 3')
 rt.run('create invisible stack "S20"\nset the destroyStack of stack "S20" to true\nclose stack "S20"')
 check('close a stack with destroyStack true: gone (the Game Player opening a game again)', any(x.name == 'S20' for x in rt.harvest.stacks), False)
 rt.set_script(rt.default_stack, 'command T.A\nput 5 into a["w"]\nreturn a\nend T.A\non T.Bad\nput 1 +\nend T.Bad\n')
