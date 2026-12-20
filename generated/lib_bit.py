@@ -126,7 +126,7 @@ def h_bit_fliphorizontal(rt, fr):
         _x4 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'tRow')), 'char', **rt.delims()))))
         _e5 = to_num(to_text('1'))
         _s6 = -1
-        while (_s6 < 0) and _x4 > _e5 + _s6:
+        while _s6 < 0 and _x4 > _e5 + _s6:
             rt.setvar(fr, 'tCol', numstr(_x4))
             _x4 += _s6
             _v7 = rt.get_chunk('char', rt.getvar(fr, 'tRow'), rt.getvar(fr, 'tCol'), None)
@@ -145,7 +145,7 @@ def h_bit_flipvertical(rt, fr):
     _x1 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'pGrid')), 'line', **rt.delims()))))
     _e2 = to_num(to_text('1'))
     _s3 = -1
-    while (_s3 < 0) and _x1 > _e2 + _s3:
+    while _s3 < 0 and _x1 > _e2 + _s3:
         rt.setvar(fr, 'tLineNo', numstr(_x1))
         _x1 += _s3
         _v4 = rt.binop('&', rt.get_chunk('line', rt.getvar(fr, 'pGrid'), rt.getvar(fr, 'tLineNo'), None), '\n')
@@ -171,14 +171,14 @@ def h_bit_rotate(rt, fr):
         _x3 = to_num(to_text('1'))
         _e4 = to_num(to_text(rt.getvar(fr, 'tW')))
         _s5 = 1
-        while (_s5 > 0) and _x3 < _e4 + _s5:
+        while _s5 > 0 and _x3 < _e4 + _s5:
             rt.setvar(fr, 'tCol', numstr(_x3))
             _x3 += _s5
             rt.put_var(fr, 'tNew', '', 'into')
             _x6 = to_num(to_text(rt.getvar(fr, 'tH')))
             _e7 = to_num(to_text('1'))
             _s8 = -1
-            while (_s8 < 0) and _x6 > _e7 + _s8:
+            while _s8 < 0 and _x6 > _e7 + _s8:
                 rt.setvar(fr, 'tRowNo', numstr(_x6))
                 _x6 += _s8
                 _v9 = rt.get_chunk('char', rt.get_chunk('line', rt.getvar(fr, 'pGrid'), rt.getvar(fr, 'tRowNo'), None), rt.getvar(fr, 'tCol'), None)
@@ -189,14 +189,14 @@ def h_bit_rotate(rt, fr):
         _x11 = to_num(to_text(rt.getvar(fr, 'tW')))
         _e12 = to_num(to_text('1'))
         _s13 = -1
-        while (_s13 < 0) and _x11 > _e12 + _s13:
+        while _s13 < 0 and _x11 > _e12 + _s13:
             rt.setvar(fr, 'tCol', numstr(_x11))
             _x11 += _s13
             rt.put_var(fr, 'tNew', '', 'into')
             _x14 = to_num(to_text('1'))
             _e15 = to_num(to_text(rt.getvar(fr, 'tH')))
             _s16 = 1
-            while (_s16 > 0) and _x14 < _e15 + _s16:
+            while _s16 > 0 and _x14 < _e15 + _s16:
                 rt.setvar(fr, 'tRowNo', numstr(_x14))
                 _x14 += _s16
                 _v17 = rt.get_chunk('char', rt.get_chunk('line', rt.getvar(fr, 'pGrid'), rt.getvar(fr, 'tRowNo'), None), rt.getvar(fr, 'tCol'), None)
@@ -246,7 +246,7 @@ def h_bit_pad(rt, fr):
     _x10 = to_num(to_text('1'))
     _e11 = to_num(to_text(rt.getvar(fr, 'tH')))
     _s12 = 1
-    while (_s12 > 0) and _x10 < _e11 + _s12:
+    while _s12 > 0 and _x10 < _e11 + _s12:
         rt.setvar(fr, 'tLineNo', numstr(_x10))
         _x10 += _s12
         _v13 = rt.binop('&', rt.binop('&', rt.binop('&', rt.getvar(fr, 'tSide'), rt.get_chunk('line', rt.getvar(fr, 'pGrid'), rt.getvar(fr, 'tLineNo'), None)), rt.getvar(fr, 'tRight')), '\n')
@@ -302,7 +302,7 @@ def h_bit_frompbm(rt, fr):
     _x7 = to_num(to_text('4'))
     _e8 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'tBody')), 'word', **rt.delims()))))
     _s9 = 1
-    while (_s9 > 0) and _x7 < _e8 + _s9:
+    while _s9 > 0 and _x7 < _e8 + _s9:
         rt.setvar(fr, 'tWordNo', numstr(_x7))
         _x7 += _s9
         _v10 = rt.get_chunk('word', rt.getvar(fr, 'tBody'), rt.getvar(fr, 'tWordNo'), None)
@@ -323,7 +323,7 @@ def h_bit_torows(rt, fr):
         _x4 = to_num(to_text('1'))
         _e5 = to_num(to_text(str(ch.count(to_text(rt.getvar(fr, 'tRow')), 'char', **rt.delims()))))
         _s6 = 1
-        while (_s6 > 0) and _x4 < _e5 + _s6:
+        while _s6 > 0 and _x4 < _e5 + _s6:
             rt.setvar(fr, 'tCol', numstr(_x4))
             _x4 += _s6
             if to_bool(rt.binop('=', rt.get_chunk('char', rt.getvar(fr, 'tRow'), rt.getvar(fr, 'tCol'), None), '1')):
@@ -352,7 +352,7 @@ def h_bit_fromrows(rt, fr):
         _x4 = to_num(to_text('1'))
         _e5 = to_num(to_text(rt.getvar(fr, 'pWidth')))
         _s6 = 1
-        while (_s6 > 0) and _x4 < _e5 + _s6:
+        while _s6 > 0 and _x4 < _e5 + _s6:
             rt.setvar(fr, 'tCol', numstr(_x4))
             _x4 += _s6
             _v7 = rt.binop('mod', rt.binop('div', rt.fn(fr, 'trunc', [rt.getvar(fr, 'tValue')], [('var', lambda _v: rt.put_var(fr, 'tValue', _v, 'into'))]), rt.binop('^', '2', rt.binop('-', rt.getvar(fr, 'tCol'), '1'))), '2')

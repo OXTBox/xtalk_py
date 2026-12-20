@@ -194,6 +194,21 @@ class ObjInterp(Runtime):
         return super().assign(target, value, mode, fr)
 
 
+def engine_mistake(words, text):
+    """a compile error as LiveCode's result has it, "code,line,character,token" (the near code, the line, where the line's
+    second word begins: measured 20 Dec); our own words stand on the line after it"""
+    m = re.match(r'line (\d+): (.*)', words, re.S)
+    n, why = (int(m.group(1)), m.group(2)) if m else (1, words)
+    lines = text.split('\n')
+    line = lines[n - 1] if n <= len(lines) else ''
+    w = re.match(r'\s*\S+\s+(?=\S)', line)
+    put = re.match(r'\s*put\b', line, re.I)
+    code = 302 if put and 'unexpected word' in why else 116 if '")"' in why else 114 if 'a value' in why else 173 if '"end"' in why else 165
+    tok = re.search(r"\(at '(.*)'\)$", why, re.S)
+    tok = tok.group(1) if tok and tok.group(1).strip('\\n') else ''
+    return '%d,%d,%d%s' % (code, n, w.end() + 1 if w else 1, ',' + tok if tok else '')
+
+
 class StackRuntime:
     def __init__(self, folder, files_dir=None, real_folders=False, fast=None, real_app=False):
         try:                           # xt3d_... calls, when the raylib package is there (the .venv)
@@ -203,7 +218,8 @@ class StackRuntime:
             pass
         self.fast = (os.environ.get('XTALK_INTERP', '') != '1') if fast is None else fast
         self.harvest = Harvest(os.path.expanduser(folder))
-        self.default_stack = self.harvest.main
+        self.default_stack = self.harvest.main     # the stack the window shows
+        self.script_default = None                 # set the defaultStack: see work_stack
         self.G = {}
         self.props = {'itemdelimiter': ',', 'linedelimiter': '\n', 'numberformat': '0.######', 'casesensitive': 'false'}
         CASE[0] = False                 # a new stack starts at LiveCode's default
@@ -248,7 +264,7 @@ class StackRuntime:
         self.hover = None              # the control the mouse is in, as far as mouseEnter/mouseLeave go
         self.on_menu = None            # the window: show a menu, return the pick (text) or None
         self.on_dialog = None          # the window: show answer/ask, return (it, the result)
-        self.templates = {}            # (stack, type) -> the templateGraphic (Button...) object
+        self.templates = {}            # type -> the templateGraphic (Button...) object
         self.dialog_answers = []       # no window (tests): replies to answer/ask in order (None = Cancel)
         self.menu_choices = []         # no window (tests): the picks to make, in order (None = close the menu)
         self.menus = []                # every menu shown: (button name, [item labels])
@@ -334,7 +350,7 @@ class StackRuntime:
             c.load(text)
             self.ctx[id(o)] = c
             self.names_changed()
-            return '; '.join(c.load_errors)
+            return '\n'.join(engine_mistake(e, text) + '\n' + e for e in c.load_errors)
         self.names_changed()
         return ''
 
@@ -450,6 +466,9 @@ class StackRuntime:
         """a script-only stack file (`script "Name"`, then its script) as a stack in memory; the one already
         loaded when a stack of that name is there"""
         from .model import Stack
+        with open(path, 'rb') as f:
+            if f.read(4) == b'REVO':           # a saved LiveCode stack: its controls are in there, we cannot read them
+                raise XtError("can't read a binary stack file here: %s (harvest it first)" % path)
         text = open(path, encoding='utf-8', errors='replace').read().lstrip('\ufeff').replace('\r\n', '\n')
         m = re.match(r'\s*script\s+"([^"]*)"', text)
         name = m.group(1) if m else os.path.splitext(os.path.basename(path))[0]
@@ -491,9 +510,91 @@ class StackRuntime:
         self.stop_using(st)
         if st in self.harvest.stacks and st is not self.harvest.main:
             self.harvest.stacks.remove(st)
-        for x in [st] + st.children + [c for card in st.children for c in card.flat()]:
-            self.ctx.pop(id(x), None)
+        gone = [st] + st.children + [c for card in st.children for c in card.flat()]
+        ids = {id(x) for x in gone}
+        for x in gone:                         # everything kept by id(): a new object may get the same one
+            for kept in (self.ctx, self.ctx_cache, self._rows):
+                kept.pop(id(x), None)
+        self.opened.discard(id(st))
+        self.shown_before = [x for x in self.shown_before if x is not st]
+        self.timers = [t for t in self.timers if id(t[2]) not in ids]      # its pending messages (measured 20 Dec)
+        heapq.heapify(self.timers)
+        if self.focused is not None and id(self.focused) in ids:
+            self.focused = None
+        for attr in ('hover', 'pressed', 'thumb_drag', 'scroll_drag', 'sel_drag'):
+            if id(getattr(self, attr, None)) in ids:
+                setattr(self, attr, None)
+        if self.grabbed is not None and id(self.grabbed[0]) in ids:
+            self.grabbed = None
+        self.fx_version = getattr(self, 'fx_version', 0) + 1               # the window looks for its glows again
         self.names_changed()
+
+    # ------------------------------------------------------------ an image's own picture (s1-19, pictures.py)
+    def picture(self, o):
+        """the Picture of an image: from its text (the file's bytes a script put in), else its file; None: none"""
+        from .pictures import Picture
+        src = o.text if o.text or getattr(o, 'own_text', False) else None
+        if src is None:
+            fn = str(self.host.obj_prop(o, 'filename') or '')
+            if fn:
+                src = self.host.real_path(fn)
+                if not os.path.isabs(src):
+                    src = os.path.join(self.host.default_folder, src)
+            elif o.node.get('asset'):
+                src = os.path.join(o.stack.folder, o.node['asset'])
+        if not src:
+            return None
+        c = getattr(o, 'pic', None)
+        if c is None or c[0] is not src and c[0] != src:
+            if src is o.text:
+                data = src.encode('latin-1', 'replace')
+            else:
+                try:
+                    with open(src, 'rb') as f:
+                        data = f.read()
+                except OSError:
+                    data = b''
+            c = o.pic = (src, Picture(data))
+        return c[1] if c[1].kind else None
+
+    def plays(self, o, pic):
+        """the repeatCount: as a script set it, else a GIF goes round for ever (-1) and a still has 0 (measured 20 Dec)"""
+        v = next((o.props[k] for k in o.props.keys_for('repeatcount')), '')
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            return -1 if pic is not None and pic.frames > 1 else 0
+
+    def image_frame(self, o, pic=None):
+        """the currentFrame now. A hidden image stands still (measured 20 Dec)"""
+        from .pictures import frame_at
+        pic = pic or self.picture(o)
+        if pic is None or pic.frames < 2:
+            return 1
+        start, at = getattr(o, 'play', (1, 0))
+        plays = self.plays(o, pic)
+        if plays == 0:
+            return max(1, min(pic.frames, start))
+        if not self._shown(o):
+            o.play = (start, self.clock)
+            return max(1, min(pic.frames, start))
+        return frame_at(pic, start, self.clock - at, plays)
+
+    @property
+    def work_stack(self):
+        """the defaultStack: what `this stack`, `this card` and a name without "of" mean. The shown stack, or the one a
+        script set, until it goes to a stack, that one closes, or the script is done (measured 20 Dec: a set one is
+        kept through waits and their timed messages; afterwards the person's window is the one that counts)"""
+        st = self.script_default
+        return st if st is not None and st in self.harvest.stacks else self.default_stack
+
+    def font_names(self):
+        """the fontNames: the faces whose files are here (the window's own list; without it, none)"""
+        try:
+            from .view import font_names
+        except ImportError:                    # no raylib: nothing is drawn, so no face either
+            return ''
+        return font_names()
 
     def contexts(self, o):
         """the script contexts on o's message path (kept until a script, a library or an object changes)"""
@@ -514,15 +615,17 @@ class StackRuntime:
     def running_obj(self):
         return self.running[-1] if self.running else None
 
-    def message(self, o, msg, args=()):
+    def message(self, o, msg, args=(), kind=None, raises=False):
         """the engine sends msg to o (mouseUp, openCard...): the first handler on the path runs"""
         self.target = o
         n = msg.lower()
         for c in self.engine_contexts(o):
-            if n in c.handlers:
+            if n in c.handlers and (kind is None or (c.handlers[n][0] == 'function') == (kind == 'function')):
                 try:
                     return c.deliver(msg, list(args))
                 except SCRIPT_ERRORS as e:
+                    if raises:                 # a script's own dispatch: its try catches the error (measured 20 Dec)
+                        raise
                     self.errors.append((msg, self.host.name_of(o, 'long'), '%s: %s' % (type(e).__name__, e)))
                     return ''
                 finally:
@@ -535,8 +638,10 @@ class StackRuntime:
 
     def unlock_when_done(self):
         """the last running handler ended (an error too): the lock goes with it, as the lockMessages does"""
-        if not self.running and 'lockmessages' in self.props:
-            self.props['lockmessages'] = 'false'
+        if not self.running:
+            self.script_default = None         # and the defaultStack is the shown one again
+            if 'lockmessages' in self.props:
+                self.props['lockmessages'] = 'false'
 
     def engine_message(self, o, msg, args=()):
         """a message the engine sends by itself because a script did something (cards and stacks opening and
@@ -544,13 +649,13 @@ class StackRuntime:
         the person's own mouse and keys go through message(), locked or not (measured 12 Dec)"""
         return None if self.messages_locked() else self.message(o, msg, args)
 
-    def dispatch(self, o, msg, args):
+    def dispatch(self, o, msg, args, kind=None, raises=False):
         """dispatch msg to o: the message's value; self.dispatched = what `it` then holds (measured 27 Nov):
         handled, unhandled (no handler on the path, behaviors included) or passed (the last handler passed it)"""
         saved, saved_off = self.target, self.passed_off
         self.passed_off = False
         try:
-            r = self.message(o, msg, args)
+            r = self.message(o, msg, args, kind, raises)    # kind: a function is not asked by a plain dispatch, nor a command by
             self.dispatched = 'unhandled' if r is None else 'passed' if self.passed_off else 'handled'
             return r
         finally:
@@ -563,7 +668,10 @@ class StackRuntime:
         self.target = o                                     # does not make that dispatch "passed"
         try:
             self.running.append(o)
-            c.run(text)
+            if getattr(text, 'args', None) is not None:    # send "Name a, b": host.SentMessage
+                c.invoke(str(text), text.args)
+            else:
+                c.run(text)
         finally:
             self.running.pop()
             self.target, self.passed_off = saved, saved_off
@@ -592,10 +700,14 @@ class StackRuntime:
                                         (text.split() or [''])[0], self.host.long_id(o)))
         return '\n'.join(out)
 
-    def wait(self, ms):
-        """`wait`: time passes; a window keeps drawing (on_wait), timers wait for the next tick"""
+    def wait(self, ms, messages=False):
+        """`wait`: time passes; a window keeps drawing (on_wait), timers wait for the next tick. With no window,
+        `with messages` runs the pending messages that come due (in the window they still wait)"""
         if self.on_wait is not None:
             self.on_wait(ms)
+        elif messages:
+            self.tick(ms)
+            return
         self.clock += ms
 
     def tick(self, ms, budget=None):
@@ -679,6 +791,10 @@ class StackRuntime:
 
     def go_card(self, card):
         st = card.stack
+        self.script_default = None             # go: the defaultStack is where it went (measured 20 Dec)
+        if st is not self.default_stack and st is not self.first_stack and str(self.host.obj_prop(st, 'visible')).lower() == 'false':
+            self.go_hidden(st, card)
+            return
         if st.current is card and st is self.default_stack:
             return                     # go to the card already shown: no messages (measured 26 Nov)
         if not self._nav:              # a new visit: the recent cards after this point are dropped
@@ -716,6 +832,21 @@ class StackRuntime:
             self.engine_message(card, 'openBackground')
         self.engine_message(card, 'openCard')
         self.changed = True
+
+    def go_hidden(self, st, card):
+        """go to a card of a hidden stack (go stack, go card, go invisible): it is the defaultStack and gets its messages, and
+        stays hidden, so the window goes on showing what it showed (measured 20 Dec, both engines: LIB_AUDIO's players)"""
+        old, st.current = st.current, card
+        self.script_default = st
+        if id(st) not in self.opened:
+            self.opened.add(id(st))
+            self.send_open(card)
+        elif old is not card:
+            if old is not None:
+                self.engine_message(old, 'closeCard')
+            self.engine_message(card, 'preOpenCard')
+            self.engine_message(card, 'openCard')
+        self.script_default = st
 
     def visible(self, o):
         v = self.host.obj_prop(o, 'visible')

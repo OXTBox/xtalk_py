@@ -701,3 +701,36 @@ delete... messages, no focusOut and runs no setProp / getProp handlers yet.
   sizes 9, 10, 11, 12, 14; textHeight unset, 18 and 24); a taller picture runs up over the line above, cut off only at the field.
 - **fixedLineHeight false**: the line grows to the picture's height + 7 (size 9) or + 8 (sizes 10 to 14). NOT done in
   xtalk_py (one line height for the whole field), nor the `<img>` in htmlText.
+
+## What LIB_SCREENS' menus use (measured 20 Dec 2026, headless, 9.6.3 AND OXT-Beyond, the same in both unless said; tube s1-19)
+- **delete stack "X"** (made by a script): `closeCard`, `closeStack`, then `deleteStack` to its card; its pending messages go. The
+  defaultStack is the one before. `delete it` / `delete tVar`: the object the text names; words that name none: an error.
+- **delete word** takes the space after the word; the last word takes the space before it and all after it.
+- **repeat with i = 8 to 5 step -1** counts down, with `to` as well; a step the other way gives no pass.
+- **sort** keeps a return at the end at the end. After a last comma there is one more, empty item: sorted with the others.
+- **lineOffset, itemOffset, wordOffset**: the number of the chunk that CONTAINS the text; `the wholeMatches` true: that IS it. With a
+  number to skip, the answer (and `offset`'s) counts from after the skipped ones. An empty text: 0.
+- **dispatch / send**: an error in the handler reaches the caller. A dispatch nobody handles keeps `the result`. A command's
+  returned array is `the result`, still an array.
+- **set the script** with a mistake: the result's lines are `code,line,character[,token]` (the character: where the line's second word
+  begins). Ours: the near code, then our own words on the next line. A run-time error caught by `try` is `code,line,character` lines in the
+  engines; ours are words (not done: no line number).
+- **put into url** in a folder that is not there: the result is `can't open file`, nothing is made.
+- **An image given a GIF** (`put tBytes into image`): `the frameCount`, `the currentFrame` (kept within 1 and the count); a new GIF has
+  repeatCount -1 and plays, 0 holds it, n ends on the last frame; hidden, it does not go on. Without lockLoc the image takes the picture's
+  size about its middle. Emptied: frameCount 0, frame 1, the rect stays.
+- **Optimized GIFs, 9.6.3** (110 frames of 14 of our small GIFs, reached with `set the currentFrame`): 101 came out as ours, 9 did not (Grid
+  Sprint 8 to 12, 186, 372; Antack 106; Antack Fresh 167). In all but one of the pixels looked at, ours was nearer the whole-picture copy of the GIF, so
+  ours stays. Why the engine differs is not known; frames playing by themselves were not compared.
+- **measureText(text, object, "size")**: width, height. On Windows (the standalone, "Hello World RESUME" at 12, 24, 36): Segoe UI 114,18 228,36 343,53;
+  Arial 116,18 232,31 349,48; Consolas 118,17 237,32 356,49; Verdana 123,16 247,33 370,49; Impact 97,19 194,33 291,51; Georgia 119,18 238,31 357,49;
+  Book Antiqua 119,19 238,32 357,47. Ours is 1 to 8% narrower. The Linux engines have one fallback font for all: no use for this.
+  A button's formattedWidth / Height: that and its margins.
+- **destroyStack true, then close**: inside one running handler, headless, both engines still find the stack. What a shown window does was not
+  measured; here it goes at once.
+- **the fontNames**: every family on the computer. A font other than Segoe UI is drawn at its own height (raylib scales a font's whole box;
+  LiveCode's textSize is the letters' own size), standing on the same line.
+- **go to a hidden stack** (`go stack`, `go card 1 of stack`, `go invisible stack`): it becomes the defaultStack and stays hidden. Open messages
+  go to it only when it was closed (`create stack` counts as open).
+- **floor(-2.1)** is -3, **ceil(-2.1)** is -2.
+- **the mode of a stack**: 1 while it is open, also hidden; 0 closed.

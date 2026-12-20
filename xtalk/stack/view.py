@@ -8,7 +8,7 @@ a plain button); fields (plain text, scroll, list hilite); scrollbars (track + t
 harvest's assets. Styled text (htmlText runs: face, size, bold/italic, underline, strikeout, colours) and word wrap.
 NOT drawn yet: players, widgets, gradients, ink effects, rotated images.
 """
-import math, os, time
+import json, math, os, struct, time
 import pyray as rl
 from imgui_bundle import imgui
 from .host import canon
@@ -35,6 +35,107 @@ OPEN_AT = (200, 32)       # owner rule: a stack opens with its topLeft at 200,32
 TASKBAR = 48              # screen units kept free at the bottom of the screen (the Windows taskbar)
 TITLE_BAR = 32            # pixels of window frame above the card (WSLg's title bar): kept on the screen
 GRIP = 14                 # the resize grip in the lower-right corner, in pixels
+
+
+FONTS_FILE = os.path.join(RUN_FILES, 'fonts.json')
+_FONTS = None
+
+
+def font_family(path):
+    """(family name, regular / bold / italic / bold italic as 0..3) a font file says it is (its name table); None"""
+    with open(path, 'rb') as f:
+        head = f.read(12)
+        at = 0
+        if head[:4] == b'ttcf':                   # several faces in one file: the first
+            at = struct.unpack('>I', f.read(4))[0]
+            f.seek(at)
+            head = f.read(12)
+        tables = f.read(16 * struct.unpack('>H', head[4:6])[0])
+        for i in range(0, len(tables), 16):
+            if tables[i:i + 4] == b'name':
+                off, size = struct.unpack('>II', tables[i + 8:i + 16])
+                f.seek(off)
+                t = f.read(size)
+                break
+        else:
+            return None
+    n, base = struct.unpack('>HH', t[2:6])
+    got = {}
+    for i in range(6, 6 + 12 * n, 12):
+        plat, _, lang, what, size, off = struct.unpack('>6H', t[i:i + 12])
+        if what in (1, 2):
+            s = t[base + off:base + off + size].decode('utf-16-be' if plat != 1 else 'latin-1', 'replace')
+            if what not in got or (plat == 3 and lang == 0x409):      # the English name Windows shows
+                got[what] = s
+    if not got.get(1):
+        return None
+    style = got.get(2, '').lower()
+    return got[1], ('bold' in style) + 2 * ('italic' in style or 'oblique' in style)
+
+
+def font_box(path):
+    """(ascent, ascent + descent) of a font file, as parts of the text size. raylib scales a font so that this whole box is the
+    height asked for; LiveCode's textSize is the size itself (the em)"""
+    with open(path, 'rb') as f:
+        head, at = f.read(12), 0
+        if head[:4] == b'ttcf':
+            f.seek(12)
+            at = struct.unpack('>I', f.read(4))[0]
+            f.seek(at)
+            head = f.read(12)
+        t = {}
+        for _ in range(struct.unpack('>H', head[4:6])[0]):
+            k, _, off, _ = struct.unpack('>4sIII', f.read(16))
+            t[k] = off
+        f.seek(t[b'head'] + 18)
+        em = struct.unpack('>H', f.read(2))[0]
+        f.seek(t[b'hhea'] + 4)
+        up, down = struct.unpack('>hh', f.read(4))
+    return up / em, (up - down) / em
+
+
+def all_fonts():
+    """every family in the font folders: lower case name -> [name, regular file, bold, italic, bold italic] (a face that is not
+    there: the regular). Read once (a second or two over /mnt/c) and kept in run_files/fonts.json until a folder changes"""
+    global _FONTS
+    if _FONTS is not None:
+        return _FONTS
+    stamp = [[d, os.path.getmtime(d)] for d in FONT_DIRS if os.path.isdir(d)]
+    kept = _read_json(FONTS_FILE)
+    if isinstance(kept, dict) and kept.get('stamp') == stamp:
+        _FONTS = kept['fonts']
+        return _FONTS
+    out = {}
+    for d, _ in stamp:
+        for f in sorted(os.listdir(d)):
+            if not f.lower().endswith(('.ttf', '.otf', '.ttc')):
+                continue
+            path = os.path.join(d, f)
+            try:
+                got = font_family(path)
+            except (OSError, struct.error, IndexError):
+                got = None
+            if got:
+                fam = out.setdefault(got[0].lower(), [got[0], None, None, None, None])
+                fam[1 + got[1]] = fam[1 + got[1]] or path
+    for fam in out.values():
+        some = fam[1] or next(p for p in fam[1:] if p)
+        fam[1:] = [p or some for p in fam[1:]]
+    _FONTS = out
+    try:
+        os.makedirs(RUN_FILES, exist_ok=True)
+        tmp = '%s.%d' % (FONTS_FILE, os.getpid())
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'stamp': stamp, 'fonts': out}, f)
+        os.replace(tmp, FONTS_FILE)               # several windows may start at once
+    except OSError:
+        pass
+    return out
+
+
+def font_names():
+    """the fontNames: every family on this computer, a name a line"""
+    return '\n'.join(sorted((f[0] for f in all_fonts().values()), key=str.lower))
 
 
 def windows_scale():
@@ -121,6 +222,8 @@ def remember_scale(stack_name, s):
 
 def colour(v, default=None):
     """a LiveCode colour (r,g,b text, [r,g,b], name or #hex) -> rl.Color, or default"""
+    if isinstance(default, tuple):
+        default = rl.Color(*default)         # raylib's named colours (BLACK) are plain tuples
     if v is None or v == '':
         return default
     if isinstance(v, (list, tuple)):
@@ -191,6 +294,8 @@ class View:
         except ImportError:
             pass
         self.fonts = {}
+        self.boxes = {}                # texture id -> font_box, the fonts other than Segoe UI
+        self.pictures = {}             # id(image) -> (its Picture, the frame, the texture)
         self.textures = {}
         self.icons = {}                # (stack, icon value) -> the image it names
         self.pixels = {}               # id(image) -> (its imageData text, texture): pictures set by script
@@ -575,8 +680,12 @@ class View:
         face = (st[1] if st and st[1] else None) or self.prop(o, 'textfont') or self.inherit(o, 'textFont') or ''
         flags = st[0] if st and st[0] else styled.flags_of(self.prop(o, 'textstyle') or self.inherit(o, 'textStyle') or '')
         face = str(face).lower().strip()
-        fam = FAMILIES.get(ALIASES.get(face, face), FAMILIES['segoe ui'])
-        f = fam[('bold' in flags) + 2 * ('italic' in flags)] + '.ttf'
+        which = ('bold' in flags) + 2 * ('italic' in flags)
+        fam = FAMILIES.get(ALIASES.get(face, face))
+        if fam is None and face in all_fonts():
+            f = all_fonts()[face][1 + which]          # any other font of this computer: its whole path
+        else:
+            f = (fam or FAMILIES['segoe ui'])[which] + '.ttf'
         made = size * 2 if drawn <= 1.5 else int(math.ceil(size * 2 * drawn / 1.5))
         key = (f, size) if made == size * 2 else (f, size, made)
         if key not in self.fonts:
@@ -589,6 +698,11 @@ class View:
                 rl.set_trace_log_level(rl.LOG_ERROR)   # a face lacks a few of the asked letters (Segoe: 11 of 375):
                 self.fonts[key] = rl.load_font_ex(path, made, rl.ffi.cast('int *', cps), len(CODEPOINTS))
                 rl.set_trace_log_level(rl.LOG_WARNING)  # raylib warns once per missing letter; they draw as a box
+                if not os.path.basename(path).startswith('segoeui'):      # Segoe UI: 4/3, the box everything is laid out in
+                    try:
+                        self.boxes[self.fonts[key].texture.id] = font_box(path)
+                    except (OSError, struct.error, KeyError):
+                        pass
             else:
                 self.fonts[key] = rl.get_font_default()
             rl.set_texture_filter(self.fonts[key].texture, rl.TEXTURE_FILTER_BILINEAR)
@@ -612,6 +726,8 @@ class View:
                 return next((v for ek, v in x.effective.items() if canon(ek) == k), None)
         return None
 
+    SEGOE_UP = 1.079              # Segoe UI's ascent
+
     def size(self, o):
         try:
             return int(float(self.inherit(o, 'textSize') or 12))
@@ -623,6 +739,10 @@ class View:
         f = self.font(o, size, st, self.scale)
         fm = self.font(o, size, st)
         px = size * 4 / 3
+        if fm.texture.id in self.boxes:    # another font: its own height, on the line Segoe UI's letters stand on
+            up, whole = self.boxes[fm.texture.id]
+            px = size * whole
+            y += (self.SEGOE_UP - up) * size
         if f is fm:
             rl.draw_text_ex(f, s, rl.Vector2(x, y), px, 0, col)
             return
@@ -639,7 +759,8 @@ class View:
 
     def measure(self, o, s, size=None, st=None):
         size = (st[2] if st and st[2] else None) or size or self.size(o)
-        return rl.measure_text_ex(self.font(o, size, st), s, size * 4 / 3, 0).x
+        f = self.font(o, size, st)
+        return rl.measure_text_ex(f, s, size * (self.boxes[f.texture.id][1] if f.texture.id in self.boxes else 4 / 3), 0).x
 
     # raylib key -> LiveCode key code (as rawKeyDown and the keysDown give them; letters lower case; from memory,
     # not measured: these need a real keyboard)
@@ -821,7 +942,10 @@ class View:
                 rl.draw_ellipse(int(cx), int(cy), rc.width / 2, rc.height / 2, fill)
             rl.draw_ellipse_lines(int(cx), int(cy), rc.width / 2, rc.height / 2, line)
         elif style in ('line', 'polygon', 'curve'):
-            pts = o.points or [[o.rect[0], o.rect[1]], [o.rect[2], o.rect[3]]]
+            pts = o.points                        # no points: nothing to draw (ISSUES 0064, 0034: a glowing line
+            if pts is None and style == 'line' and o.node.get('rect'):     # across the card); a harvested line without
+                pts = [[o.rect[0], o.rect[1]], [o.rect[2], o.rect[3]]]     # its points: corner to corner
+            pts = pts or []
             if style == 'polygon' and filled:
                 self.fill_polygon([p for p in pts if p is not None], fill)
             run = []
@@ -1037,9 +1161,60 @@ class View:
         self.pixels[id(o)] = (data, tex)
         return tex
 
+    PICTURES_KEPT = 200
+
+    def picture_texture(self, o, pic):
+        """an image's own picture (runtime.picture): a GIF's frame of the moment, or a still whose file bytes a script put in"""
+        k = self.rt.image_frame(o, pic)
+        c = self.pictures.get(id(o))
+        if c is not None and c[0] is pic and c[1] == k:
+            return c[2]
+        tex = c[2] if c is not None else None
+        if pic.kind == 'gif':
+            if tex is None or (tex.width, tex.height, tex.format) != (pic.width, pic.height, rl.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8):
+                if tex is not None:               # (a still's texture may have fewer bytes a pixel)
+                    rl.unload_texture(tex)
+                img = rl.gen_image_color(pic.width, pic.height, rl.BLANK)
+                tex = rl.load_texture_from_image(img)
+                rl.unload_image(img)
+            px = pic.frame(k)
+            rl.update_texture(tex, rl.ffi.cast('void *', rl.ffi.from_buffer(px)))
+        else:
+            if tex is not None:
+                rl.unload_texture(tex)
+            tex, kind = None, {'png': '.png', 'jpg': '.jpg', 'bmp': '.bmp'}[pic.kind]
+            img = rl.load_image_from_memory(kind, pic.data, len(pic.data))
+            if img.width > 0 and img.height > 0:
+                tex = rl.load_texture_from_image(img)
+            rl.unload_image(img)
+        if c is None and len(self.pictures) >= self.PICTURES_KEPT:     # images long gone or on other cards
+            here = {id(x) for x in o.card.flat()} if o.card is not None else set()
+            for old in [x for x in self.pictures if x not in here]:
+                gone = self.pictures.pop(old)[2]
+                if gone is not None:
+                    rl.unload_texture(gone)
+        self.pictures[id(o)] = (pic, k, tex)
+        return tex
+
+    def playing(self):
+        """the frames the moving pictures of the shown card are on (empty: nothing plays): the window looks at it while idle"""
+        rt, out = self.rt, []
+        card = rt.default_stack.current
+        for o in card.flat() if card is not None else ():
+            if o.type == 'image' and rt._shown(o):
+                pic = rt.picture(o)
+                if pic is not None and pic.frames > 1 and rt.plays(o, pic) != 0:
+                    out.append((id(o), rt.image_frame(o, pic)))
+        return out
+
     def texture(self, o):
         if getattr(o, 'imagedata', None) is not None:
             return self.pixel_texture(o)
+        pic = self.rt.picture(o) if o.type == 'image' else None
+        if pic is not None and (o.text or pic.kind == 'gif'):
+            return self.picture_texture(o, pic)
+        if getattr(o, 'own_text', False):         # its text was emptied: no picture
+            return None
         fn = str(self.prop(o, 'fileName') or '')
         if fn:                                    # set the fileName of image: the picture comes from that file
             full = self.rt.host.real_path(fn)
@@ -1100,16 +1275,18 @@ class View:
             rl.draw_texture_pro(dt, rl.Rectangle(0, 0, dt.width, -dt.height), rc, rl.Vector2(0, 0), 0, rl.WHITE)
             return                                # (a render texture is upside down: the source is flipped)
         tex = self.texture(o)
+        from .effects import blend_alpha
+        tint = rl.Color(255, 255, 255, int(round(255 * blend_alpha(self, o))))     # blendLevel (ISSUES 0034)
         a = to_num(self.prop(o, 'angle') or 0) % 360
         un = getattr(o, 'unturned', None)
         if tex is not None and a and un:          # turned by a script: counterclockwise about the centre (measured)
             w, h = un[2] - un[0], un[3] - un[1]
             cx, cy = rc.x + rc.width / 2.0, rc.y + rc.height / 2.0
             rl.draw_texture_pro(tex, rl.Rectangle(0, 0, tex.width, tex.height), rl.Rectangle(cx, cy, w, h),
-                                rl.Vector2(w / 2.0, h / 2.0), -a, rl.WHITE)
+                                rl.Vector2(w / 2.0, h / 2.0), -a, tint)
         elif tex is not None:
-            rl.draw_texture_pro(tex, rl.Rectangle(0, 0, tex.width, tex.height), rc, rl.Vector2(0, 0), 0, rl.WHITE)
-        else:
+            rl.draw_texture_pro(tex, rl.Rectangle(0, 0, tex.width, tex.height), rc, rl.Vector2(0, 0), 0, tint)
+        elif o.node.get('asset') and not getattr(o, 'own_text', False):      # its file is missing (an empty image shows nothing)
             rl.draw_rectangle_lines_ex(rc, 1, rl.Color(200, 200, 200, 255))
 
     def draw_other(self, o):
@@ -1361,15 +1538,26 @@ class View:
         m = self.menu
         if not imgui.is_mouse_down(0):
             m['armed'] = True
-        imgui.set_next_window_pos(imgui.ImVec2(m['x'] * self.scale, m['y'] * self.scale), imgui.Cond_.always)
+        # all of it inside the window (the owner, 20 Dec: the ... menu opened 80% past the right edge): moved left / up as far as it
+        # must, scrolled when taller than the window. Its size is known once it was laid out (a first frame, not shown)
+        sw, sh = rl.get_screen_width(), rl.get_screen_height()
+        w, h = m.get('size', (0, 0))
+        x, y = max(0, min(m['x'] * self.scale, sw - w)), max(0, min(m['y'] * self.scale, sh - h))
+        imgui.set_next_window_pos(imgui.ImVec2(x, y), imgui.Cond_.always)
+        imgui.set_next_window_size_constraints(imgui.ImVec2(0, 0), imgui.ImVec2(sw, sh))
         if not m.get('focused'):                 # focus once: focusing every frame closes any open submenu
             imgui.set_next_window_focus()
             m['focused'] = True
         flags = (imgui.WindowFlags_.no_title_bar | imgui.WindowFlags_.always_auto_resize | imgui.WindowFlags_.no_move
                  | imgui.WindowFlags_.no_saved_settings | imgui.WindowFlags_.no_collapse)
+        imgui.push_style_var(imgui.StyleVar_.alpha, 1.0 if m.get('laid', 0) > 1 else 0.0)
         imgui.begin('##xtmenu', None, flags)
         self.menu_level(m['items'], 0)
+        size = imgui.get_window_size()
+        m['size'], m['rect'] = (size.x, size.y), (x, y, x + size.x, y + size.y)
+        m['laid'] = m.get('laid', 0) + 1
         imgui.end()
+        imgui.pop_style_var()
         if m.get('armed') and imgui.is_mouse_clicked(0) and not imgui.get_io().want_capture_mouse:
             m['done'] = True                     # a click outside the menu: closed, no pick
         if rl.is_key_pressed(rl.KEY_ESCAPE):
@@ -1387,12 +1575,21 @@ class View:
             if label == '-':
                 imgui.separator()
             elif kids:
-                if imgui.begin_menu(label + '##%d' % i, enabled):
+                opened = imgui.begin_menu(label + '##%d' % i, enabled)
+                self.item_at(pick)
+                if opened:
                     self.menu_level(kids, depth + 1)
                     imgui.end_menu()
             elif imgui.menu_item(label + '##%d' % i, '', False, enabled)[0]:
                 m['pick'] = pick
+            if label != '-' and not kids:
+                self.item_at(pick)
             i = j
+
+    def item_at(self, pick):
+        """where the menu item just drawn is, in window pixels (the checks look at it and click there)"""
+        a, b = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+        self.menu.setdefault('at', {})[pick] = (a.x, a.y, b.x, b.y)
 
     def reveal(self):
         """show a window kept hidden while its stack opened (show_after_open), at its size and place now"""
@@ -1591,6 +1788,7 @@ class View:
         return c
 
     idling = False
+    was_playing = ()
     sleeping = False
     card_cache = None
 
@@ -1625,6 +1823,7 @@ class View:
         rl.end_blend_mode()
 
     IDLE_AFTER = 0.5          # seconds with nothing happening before the window slows down
+    PLAY_FPS = 30             # idle, but a GIF plays: looked at this often, drawn again only when its frame changes
     IDLE_FPS = 10             # frames a second while idle: a click or key is seen within 0.1 s, then back to 60
 
     def active(self):
@@ -1659,15 +1858,20 @@ class View:
             now = time.perf_counter()
             if self.active():
                 last_active = now
-            want = 60 if now - last_active < self.IDLE_AFTER else self.IDLE_FPS
+            busy = now - last_active < self.IDLE_AFTER
+            playing = [] if busy else self.playing()
+            want = 60 if busy else self.PLAY_FPS if playing else self.IDLE_FPS
+            if playing != self.was_playing:
+                self.was_playing = playing
+                self.cache_dirty = True           # a GIF went on: one fresh picture of the card
             if want != fps:                       # nothing happening: fewer frames (owner 26 Nov: CPU while idle)
                 fps = want
                 rl.set_target_fps(fps)
-                self.idling = fps == self.IDLE_FPS
+                self.idling = fps != 60
                 self.cache_dirty = True           # going idle: one fresh picture; back to work: drawn each frame
             # idle with no `send ... in` waiting: sleep until the mouse, a key, the close box or the window
             # system wakes it (nothing else can make a script run); else the frames go on
-            sleep = self.idling and not self.rt.timers and not self.cache_dirty and self.rt.focused is None   # (a caret blinks)
+            sleep = self.idling and not playing and not self.rt.timers and not self.cache_dirty and self.rt.focused is None   # (a caret blinks)
             if sleep != self.sleeping:
                 self.sleeping = sleep
                 (rl.enable_event_waiting if sleep else rl.disable_event_waiting)()

@@ -387,6 +387,11 @@ class Interp:
             arr.pop(key[-1], None)
 
     def cut(self, text, kind, a, b):
+        if kind == 'word':                      # through the last word: the space before it goes and all after it
+            sp = ch.spans(text, 'word')             # (measured 20 Dec in both engines: " a b " without b is " a")
+            r = ch._range(len(sp), a, a if b is None else b)
+            if r is not None and r[0] > 0 and r[1] == len(sp) - 1:
+                return text[:sp[r[0] - 1][1]]
         kw = self.delims()
         sp = ch.spans(text, kind, **kw)
         n = len(sp)
@@ -560,6 +565,7 @@ class Interp:
                 x = to_num(to_text(self.ev(a, fr)))
                 end = to_num(to_text(self.ev(b, fr)))
                 s = to_num(to_text(self.ev(step, fr))) if step is not None else (-1 if down else 1)
+                down = down or s < 0               # step -1 counts down, with `to` as well (measured 20 Dec)
                 if (s >= 0) if down else (s <= 0):
                     return                         # a step that points away from the end: no passes
                 while (x > end + s) if down else (x < end + s):    # LiveCode runs one pass past the end (LIVECODE_FACTS)
@@ -602,7 +608,7 @@ class Interp:
             nodes = [p[1] for p in parts if p[0] == 'e']
             self.check_byref(name, [n[0] for n in nodes])
             r = self.invoke(name, [self.ev(n, fr) for n in nodes])
-            self.result = r if isinstance(r, str) else ''
+            self.result = r if isinstance(r, (str, dict)) else ''
             for i, v in self.refs.items():
                 if i < len(nodes) and nodes[i][0] in ('var', 'idx', 'chunk'):
                     self.assign(nodes[i], v, 'into', fr)
@@ -628,9 +634,11 @@ class Interp:
     def host_command(self, fr, name, parts):
         """a command the host does (go, show, dispatch...): its value is the result; a command that sets `it`
         (dispatch: handled / unhandled / passed, measured 27 Nov) leaves that in host.cmd_it"""
-        self.host.cmd_it = None
+        self.host.cmd_it, self.host.cmd_keep, was = None, False, self.result
         r = self.host.command(name, parts) or ''
         self.result = r if isinstance(r, dict) else to_text(r)     # dispatch function ...: the array it gave back
+        if self.host.cmd_keep:
+            self.result = was
         v = getattr(self.host, 'cmd_it', None)
         if v is not None:
             self.host.cmd_it = None
@@ -768,7 +776,10 @@ class Interp:
             return (0, p.lower())
         order = sorted(range(len(parts)), key=lambda i: key(parts[i]), reverse=desc)
         self.host.last_sort = (text, spans, order, d)   # for a field: put_text(..., "sort") moves the styles too
-        return d.join(parts[i] for i in order)
+        out = d.join(parts[i] for i in order)
+        if parts and d and text.endswith(d):       # the last delimiter (measured 20 Dec): a return stays at the end; after a
+            return out + d if kind != 'item' else out if '' in parts and desc else d + out if not desc else out + d
+        return out                                 # comma there is one more, empty item, sorted with the others
 
     # ------------------------------------------------------------ assignment
     def delims(self):
@@ -820,7 +831,8 @@ class Interp:
         if mode in ('after', 'before'):
             cur = to_text(self.host.read_url(kind, ref))
             v = cur + v if mode == 'after' else v + cur
-        self.host.write_url(kind, ref, v)
+        r = self.host.write_url(kind, ref, v)
+        self.result = r if isinstance(r, str) else ''
 
     def put_obj(self, desc, value, mode='into'):
         """put into a field (or any object): its text. mode 'keep': the new whole text from a chunk put
@@ -955,7 +967,8 @@ class Interp:
 
     MAY_BE_EMPTY = {'keysdown', 'pendingmessages', 'frontscripts', 'backscripts', 'focusedobject', 'selection', 'selectedtext', 'selectedfield', 'selectedline', 'selectedchunk',
                     'target', 'mousecontrol', 'clicktext', 'clickline', 'clickchunk', 'clickfield', 'foundtext',
-                    'stacksinuse', 'loadedextensions', 'clipboard', 'files', 'detailed files', 'folders', 'detailed folders', 'mousestack'}
+                    'stacksinuse', 'loadedextensions', 'clipboard', 'files', 'detailed files', 'folders', 'detailed folders', 'mousestack',
+                    'scriptparsingerrors'}
 
     def e_idx(self, e, fr):
         if self.getvar_arr(fr, e[1]) is None:
@@ -982,7 +995,9 @@ class Interp:
             return to_text(self.getvar(fr, e[1]))
         if e[0] == 'obj':
             _, typ, ref, parent = e
-            if ref[0] == 'this':
+            if ref[0] == 'this' and parent is not None:     # this card of stack "X": X's, not ours
+                base = 'this ' + typ
+            elif ref[0] == 'this':
                 base = self.host.current.get(typ, '%s "this"' % typ)
             elif ref[0] == 'ord':
                 base = '%s %s' % (ref[1], typ)
@@ -1080,6 +1095,9 @@ class Interp:
             return 'true' if is_numeric_text(v) and float(v) == int(float(v)) and 'e' not in v.lower() and '.' not in v else 'false'
         if t == 'boolean':
             return 'true' if v in ('true', 'false') else 'false'
+        if t in ('color', 'colour'):              # a name, #RGB, #RRGGBB or three numbers of any size (measured 20 Dec)
+            from .stack.styled import parse_colour
+            return 'true' if v.count(',') in (0, 2) and parse_colour(v) is not None else 'false'
         return 'false'
 
     def e_count(self, e, fr):
@@ -1186,6 +1204,8 @@ class Interp:
         args = [self.ev(a, fr) for a in e[2]]
         if n == 'within' and e[2] and (e[2][0][0] == 'obj' or (e[2][0][0] == 'var' and e[2][0][1].lower() == 'me')):   # within(me, pt): the object
             args[0] = self.desc(e[2][0], fr)
+        if n == 'measuretext' and len(e[2]) > 1 and (e[2][1][0] == 'obj' or (e[2][1][0] == 'var' and e[2][1][1].lower() == 'me')):
+            args[1] = self.desc(e[2][1], fr)
         hf = self.lookup(n)[1]
         if hf is not None and hf[0] == 'function':
             r = self.invoke(name, args)
@@ -1261,18 +1281,21 @@ def f_max(it, fr, *a):
     return numstr(max(_list(a)))
 
 def f_offset(it, fr, needle, hay, skip='0'):
-    s = int(_n(skip))
-    i = fold(_t(hay)).find(fold(_t(needle)), s)
-    return str(i + 1 if i >= 0 else 0)
+    s = max(0, int(_n(skip)))
+    nd = fold(_t(needle))
+    i = fold(_t(hay)).find(nd, s) if nd else -1
+    return str(i + 1 - s if i >= 0 else 0)         # counted from after the skipped ones (measured 20 Dec)
 
 def _offset_chunk(kind):
     def f(it, fr, needle, hay, skip='0'):
         text, nd = _t(hay), _t(needle)
-        sp = ch.spans(text, kind, **it.delims())
-        for idx, (a, b) in enumerate(sp):
-            if idx >= int(_n(skip)) and fold(text[a:b]) == fold(nd):
-                return str(idx + 1)
-        return '0'
+        if not nd:
+            return '0'
+        sp = ch.spans(text, kind, **it.delims())[max(0, int(_n(skip))):]
+        if str(it.props.get('wholematches', 'false')).lower() == 'true':
+            return str(next((i for i, (a, b) in enumerate(sp, 1) if fold(text[a:b]) == fold(nd)), 0))
+        at = fold(text).find(fold(nd), sp[0][0]) if sp else -1      # the chunk the text begins in: it need not be the whole
+        return '0' if at < 0 else str(sum(a <= at for a, _ in sp))  # chunk; counted after the skipped (measured 20 Dec)
     return f
 
 def f_keys(it, fr, arr):
@@ -1561,6 +1584,7 @@ BUILTINS = {
     'folders': lambda it, fr, *a: it.host.list_dir('folders', _t(a[0]) if a else None) if hasattr(it.host, 'list_dir') else '',
     'localloc': f_localloc,
     'within': lambda it, fr, o, p: it.host.within(_t(o), _t(p)),
+    'measuretext': lambda it, fr, s, o, m='': it.host.measure_text(_t(s), _t(o), _t(m)),
     'shell': lambda it, fr, c: it.host.shell(_t(c)),
     'matchtext': lambda it, fr, s_, p_, *r: 'true' if _re_search(p_, s_) else 'false',
     'replacetext': f_replacetext, 'format': f_format,
@@ -1571,6 +1595,7 @@ BUILTINS = {
     'abs': lambda it, fr, x: numstr(abs(_n(x))),
     'sqrt': lambda it, fr, x: numstr(math.sqrt(_n(x))) if _n(x) >= 0 else (_ for _ in ()).throw(XtError('expression: bad operand')),
     'trunc': f_trunc,
+    'ceil': lambda it, fr, x: numstr(math.ceil(_n(x))), 'floor': lambda it, fr, x: numstr(math.floor(_n(x))),
     'min': f_min, 'max': f_max,
     'sin': f_matheq(math.sin), 'cos': f_matheq(math.cos), 'tan': f_matheq(math.tan),
     'atan': f_matheq(math.atan), 'asin': f_matheq(math.asin), 'acos': f_matheq(math.acos), 'atan2': f_matheq(math.atan2), 'exp': f_matheq(math.exp),
