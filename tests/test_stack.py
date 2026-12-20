@@ -854,6 +854,8 @@ check('set the X of an object empties the result too; set the script: empty when
 check('accept connections: no sockets, the result says so; the screenLoc',
       rt.run('accept connections on port 8799 with message "x"\nreturn (the result is not empty) & "," & the screenLoc'),
       'true,768,432')
+# 20 Dec: the Game Player's Entity Editor asks the windowBoundingRect (Canyon: "unknown property")
+check('the windowBoundingRect: inside the screenRect', rt.run('return the windowBoundingRect'), '0,0,1536,816')
 
 # a harvest with no typeDefaults (a script-only stack made into one): LiveCode's own defaults (measured 28 Nov:
 # a new button's showName true; a new option menu's label = its first line, menuHistory 1)

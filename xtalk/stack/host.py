@@ -691,6 +691,8 @@ class StackHost(Host):
             return '1'
         if p in ('screenrect', 'screenrects'):  # the screenRects: one line a monitor (his one screen)
             return '0,0,1536,864'
+        if p == 'windowboundingrect':          # the screen without the taskbar (Game Player, Entity Editor: Canyon's error
+            return '0,0,1536,816'              # of 20 Dec). A guess, not measured: a taskbar 48 high
         if p == 'screenloc':                   # the middle of the screenRect (the xt3d bench centres itself, x1-04)
             return '768,432'
         if p == 'fontnames':                   # one a line: the faces the window can draw, under the names scripts ask
