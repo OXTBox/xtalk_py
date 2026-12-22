@@ -1033,6 +1033,9 @@ check('go to a card of a hidden stack: the window goes on showing its own', rt.d
 rt.run('show stack "S22"\ngo stack "S22"')
 check('... shown first, then go: that one', rt.default_stack.name, 'S22')
 rt.run('delete stack "S22"')
+check('start / stop player: no error, nothing else (measured 22 Dec, both headless engines; LIB_AUDIO plays songs so)',
+      rt.run('create invisible stack "S23"\nset the defaultStack to "S23"\ncreate player "P"\nput the short id of player "P" into tId\n'
+             'start player id tId of stack "S23"\nstop player "P"\nstart player "P" of card 1 of stack "S23"\ndelete stack "S23"\nreturn "ok"'), 'ok')
 rt.run('create invisible stack "S23"\ngo stack "S23"\nshow stack "S23"')
 check('... go first, then shown: that one too', rt.default_stack.name, 'S23')
 rt.run('delete stack "S23"')

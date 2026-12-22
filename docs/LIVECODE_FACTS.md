@@ -734,3 +734,5 @@ delete... messages, no focusOut and runs no setProp / getProp handlers yet.
   go to it only when it was closed (`create stack` counts as open).
 - **floor(-2.1)** is -3, **ceil(-2.1)** is -2.
 - **the mode of a stack**: 1 while it is open, also hidden; 0 closed.
+- **start player / stop player** (22 Dec, OXT-Beyond and 9.6.3 headless, a player with no media or a missing file): no error; the
+  paused (OXT-Beyond false, 9.6.3 true) and the currentTime (0) stay as they were. Ours: accepted, nothing happens (no sound here).
