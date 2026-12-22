@@ -54,6 +54,11 @@ class FontTable(Table):
             p[0] = rl.GetFontDefault() if ready() else ffi.new(self.ctype + ' *')[0]
         return p
 
+    def with_glyphs(self, h):
+        """the font to read letters from: the default one when this has none (raylib would crash)"""
+        f = self.get(h)[0]
+        return f if f.glyphs and f.recs and f.glyphCount > 0 else rl.GetFontDefault()
+
     def default_handle(self):
         if not self.default:
             self.default = self.new(rl.GetFontDefault())
@@ -62,6 +67,13 @@ class FontTable(Table):
     def free(self, h):
         if h != self.default:
             super().free(h)
+
+
+def text_fits(font, text, size, spacing):
+    """text as a picture is at least a pixel wide and high (the shim's xt_text_fits; raylib crashes otherwise)"""
+    if not text or not size >= 1 or font.baseSize <= 0:
+        return False
+    return int(int(rl.MeasureTextEx(font, text, font.baseSize, spacing).x) * (size / font.baseSize)) >= 1
 
 
 TYPES = ['Image', 'Texture', 'RenderTexture', 'Font', 'Mesh', 'Shader', 'Material', 'Model', 'ModelAnimation',
