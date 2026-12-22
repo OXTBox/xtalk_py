@@ -189,6 +189,8 @@ def main():
             body = [body[0], 'T_%s.free(I(a[0]))' % RES[params[0][0]]] + body[1:]
         if name == 'InitWindow':           # a second InitWindow would orphan every GPU resource (the shim)
             body = ['if not ready():', '    ' + body[0]] + body[1:]
+        if name == 'GetFontDefault':       # one handle, the same every call (ISSUES 0038, tables.FontTable)
+            body = ['return str(T_Font.default_handle())']
         lines += ['    ' + x for x in pre + body]
         lines.append('')
         names.append(fn)

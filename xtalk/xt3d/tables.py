@@ -5,7 +5,7 @@ The same rules as xt3d_shim.c (XT_TABLE), so handle numbers match the real bridg
 - an invalid or freed handle gives a zeroed struct (slot 0), never an error;
 - freeing a handle only forgets it (Unload... frees the GPU side first).
 """
-from . import ffi
+from . import rl, ffi, ready
 
 
 class Table:
@@ -41,9 +41,32 @@ class Table:
         return sum(1 for p in self.slots[1:] if p is not None)
 
 
+class FontTable(Table):
+    """raylib's default font has one handle, the same at every GetFontDefault call (ISSUES 0038; the shim's
+    xt_live_Font). It is raylib's own: read again at every use, empty with no window, never freed by UnloadFont."""
+    def __init__(self, ctype):
+        super().__init__(ctype)
+        self.default = 0
+
+    def get(self, h):
+        p = super().get(h)
+        if h > 0 and h == self.default:
+            p[0] = rl.GetFontDefault() if ready() else ffi.new(self.ctype + ' *')[0]
+        return p
+
+    def default_handle(self):
+        if not self.default:
+            self.default = self.new(rl.GetFontDefault())
+        return self.default
+
+    def free(self, h):
+        if h != self.default:
+            super().free(h)
+
+
 TYPES = ['Image', 'Texture', 'RenderTexture', 'Font', 'Mesh', 'Shader', 'Material', 'Model', 'ModelAnimation',
          'Wave', 'Sound', 'Music', 'AudioStream', 'Camera3D', 'Camera2D']
-TABLES = {t: Table(t) for t in TYPES}
+TABLES = {t: (FontTable if t == 'Font' else Table)(t) for t in TYPES}
 T_Image, T_Texture, T_RenderTexture, T_Font, T_Mesh, T_Shader, T_Material, T_Model, T_ModelAnimation, \
     T_Wave, T_Sound, T_Music, T_AudioStream, T_Camera3D, T_Camera2D = (TABLES[t] for t in TYPES)
 
@@ -52,3 +75,4 @@ def reset():
     """forget every handle (a new run; tests)"""
     for t in TABLES.values():
         t.slots[1:] = []
+    T_Font.default = 0

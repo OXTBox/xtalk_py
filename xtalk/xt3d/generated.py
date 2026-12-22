@@ -658,6 +658,8 @@ def xt3d_PollInputEvents(*a):
 def xt3d_WaitTime(*a):
     """void WaitTime(double seconds)"""
     a = a + ('',) * (1 - len(a))
+    if not ready():
+        return ''
     rl.WaitTime(F(a[0]))
     return ''
 
@@ -2357,7 +2359,7 @@ def xt3d_GetFontDefault(*a):
     """Font GetFontDefault(void)"""
     if not ready():
         return '0'
-    return str(T_Font.new(rl.GetFontDefault()))
+    return str(T_Font.default_handle())
 
 def xt3d_LoadFont(*a):
     """Font LoadFont(const char * fileName)"""
