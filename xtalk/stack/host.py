@@ -1357,6 +1357,12 @@ class StackHost(Host):
             else:
                 rt.stop_using(st)
             return ''
+        if name in ('start', 'stop') and (words[:1] == ['player'] or (es and es[0].strip().lower().startswith('player'))):
+            # start / stop player X: no sound here. Measured 22 Dec (OXT-Beyond and 9.6.3 headless, a player with no
+            # media or a missing file): no error, the paused and the currentTime stay as they were (LIB_AUDIO, t89)
+            if es:
+                self.resolve(es[0])            # a player that is not there is still an error
+            return ''
         if name == 'create' and words[:1] == ['folder'] and es:
             os.makedirs(self.write_path(self._path(es[0])), exist_ok=True)    # create folder (sandbox in tests)
             return ''
