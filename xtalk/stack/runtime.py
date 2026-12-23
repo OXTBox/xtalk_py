@@ -1565,6 +1565,10 @@ class StackRuntime:
         old = self.focused
         if old is f:
             return
+        if f is not None and f.stack is not self.harvest.main and f.stack is not self.first_stack \
+                and str(self.host.obj_prop(f.stack, 'visible')).lower() == 'false':
+            return                             # a stack that is not shown never gets the keyboard: the focusedObject stays
+                                               # as it was (measured 22 Dec, 9.6.3 on Windows and both headless engines)
         self.focused = None
         if old is not None:
             self.engine_message(old, 'closeField' if self.field_changed else 'exitField')
