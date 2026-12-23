@@ -7,13 +7,15 @@ itself puts the mouse in the middle, which the first frame reads as a movement o
 Here the pointer is only hidden, and how far it really went is counted. raylib is told that clean movement as its own mouse position
 (an automation event: nothing moves on the screen), so GetMouseDelta, GetMousePosition and UpdateCamera all agree.
 Near the edge the pointer is asked back to the middle; where Windows refuses that, holding it at the edge keeps turning.
-XTALK_HARD_GRAB=1, or any system but WSL: raylib's own way.
+On any other system (Windows itself, the owner's sessions since 22 Dec) raylib holds the mouse; only its jump at the start and at the
+end is taken out. XTALK_HARD_GRAB=1: raylib's own way in everything.
 """
 import os, platform
 import raylib as rl
 from raylib import ffi
 
-SOFT = 'microsoft' in platform.release().lower() and not os.environ.get('XTALK_HARD_GRAB')
+PURE = bool(os.environ.get('XTALK_HARD_GRAB'))                   # raylib's own way in everything
+SOFT = 'microsoft' in platform.release().lower() and not PURE    # a Linux window under Windows
 EDGE_TURN = 6                       # pixels a frame while the pointer is held at the edge (middle refused)
 POSITION = 7                        # raylib's INPUT_MOUSE_POSITION event
 warp = lambda x, y: rl.SetMousePosition(x, y)     # (the tests put their own here)
@@ -22,45 +24,7 @@ LEVEL = [rl.LOG_INFO]               # the script's own xt3d_SetTraceLogLevel
 OBEYS = [None]                      # does the pointer go where it is asked? learnt the first time it is tried
 
 
-class Pointer:
-    """No pointer at all (the X server's own XFixesHideCursor). raylib hides it by a see-through picture, which a Linux window under
-    Windows may show as an arrow all the same (the owner, 22 Dec: core_input_mouse, H; ISSUES 0090; microsoft/wslg 376).
-    It counts for every Linux window at once, so it is asked for only while the pointer is over ours, and ends with the program."""
-    def __init__(self):
-        self.off, self.x, self.dpy = False, None, None
-
-    def open(self):
-        import ctypes as C
-        self.x = False
-        try:
-            x11, fix = C.CDLL('libX11.so.6'), C.CDLL('libXfixes.so.3')
-            x11.XOpenDisplay.restype, x11.XDefaultRootWindow.restype = C.c_void_p, C.c_ulong
-            d = x11.XOpenDisplay(None)
-            a, b = C.c_int(), C.c_int()
-            if d and fix.XFixesQueryExtension(C.c_void_p(d), C.byref(a), C.byref(b)):
-                fix.XFixesQueryVersion(C.c_void_p(d), C.byref(a), C.byref(b))
-                if a.value >= 4:                     # HideCursor came with version 4
-                    self.dpy, self.root = C.c_void_p(d), C.c_ulong(x11.XDefaultRootWindow(C.c_void_p(d)))
-                    self.x, self.fix = x11, fix
-        except (OSError, AttributeError):
-            pass
-
-    def hide(self, off):
-        if off == self.off:
-            return
-        if self.x is None:
-            self.open()
-        self.off = off
-        if self.x:
-            (self.fix.XFixesHideCursor if off else self.fix.XFixesShowCursor)(self.dpy, self.root)
-            self.x.XFlush(self.dpy)
-
-
-pointer = Pointer()
-
-
 def reset():
-    pointer.hide(False)
     M.update(on=False, v=(0, 0), last=None, wait=None, silent=0, still=None, seen=False)
 
 
@@ -88,6 +52,11 @@ def _middle():
 def hold():
     if M['on']:
         return
+    if not SOFT:
+        prev = _read()[1]
+        rl.DisableCursor()
+        M['still'] = prev
+        return
     M['still'] = _read()[1]         # no movement until the next frame's reading
     M.update(on=True, v=_middle(), last=None, wait=None, silent=0)
     rl.HideCursor()
@@ -95,6 +64,11 @@ def hold():
 
 
 def let_go():
+    if not SOFT:
+        prev = _read()[1]
+        rl.EnableCursor()
+        M['still'] = prev
+        return
     if M['on']:
         M['still'] = _read()[1]
         M['on'] = False
@@ -104,7 +78,6 @@ def let_go():
 
 def polled():
     """raylib has just read the mouse (the end of EndDrawing)"""
-    pointer.hide(bool(rl.IsCursorHidden() and rl.IsCursorOnScreen() and rl.IsWindowFocused()))
     M['still'] = None
     cur, prev = _read()
     if not M['on']:

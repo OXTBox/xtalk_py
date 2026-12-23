@@ -25,7 +25,7 @@ Everything the script writes stays in run_files/examples_xt/<name>/.
 import argparse, glob, json, os, shutil, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'packages')]     # packages: tools/windows_copy.py
 BRIDGE = os.path.expanduser('~/projects/xt3D_Raylib_Livecode_Bridge')
 EXAMPLES = os.path.join(BRIDGE, 'examples_xt')
 if os.path.isdir(os.path.join(ROOT, 'examples_xt')):      # a copy on its own (tools/windows_copy.py): its examples are inside it
@@ -90,7 +90,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     make_harvest(src, folder)
     Interp.CATCH_LOG = []
     rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
-    rt.harvest.main.filename = src             # its own place: xtExResource finds resources/ beside it (reads only)
+    rt.harvest.main.filename = src.replace(os.sep, '/')             # its own place: xtExResource finds resources/ beside it (reads only)
     rt.log_clicks = []
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''          # the example's answer dialogs (no extension...) say nothing here
@@ -288,7 +288,7 @@ def play(src):
     make_harvest(src, folder)
     Interp.CATCH_LOG = []
     rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
-    rt.harvest.main.filename = src             # resources/ beside the example
+    rt.harvest.main.filename = src.replace(os.sep, '/')             # resources/ beside the example
     rt.log_clicks = []
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''
@@ -371,7 +371,7 @@ def play(src):
                 started = True
             elif started or frames > 120:      # the example closed its window (or never opened one)
                 break
-            if test and started and sys.platform.startswith('linux'):     # (the fake hand speaks X11)
+            if test and started:
                 if hand is None:
                     from fake_mouse import Hand
                     hand = Hand(rl, xt3d.ffi)

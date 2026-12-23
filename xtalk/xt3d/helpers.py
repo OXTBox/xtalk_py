@@ -2228,27 +2228,27 @@ def xt3d_rlBindShaderBuffer(*a):
     return ''
 
 
-# ---- the mouse held by the window, under WSL (mouse.py, ISSUES 0089). A stack's own window (View) has its own soft grab.
-def _soft():
-    return mouse.SOFT and HOST['view'] is None
+# ---- the mouse held by the window (mouse.py, ISSUES 0089). A stack's own window (View) has its own soft grab.
+def _ours():
+    return not mouse.PURE and HOST['view'] is None
 
 
 def xt3d_DisableCursor(*a):
     if ready():
-        mouse.hold() if _soft() else rl.DisableCursor()
+        mouse.hold() if _ours() else rl.DisableCursor()
     return ''
 
 
 def xt3d_EnableCursor(*a):
     if ready():
-        mouse.let_go() if _soft() else rl.EnableCursor()
+        mouse.let_go() if _ours() else rl.EnableCursor()
     return ''
 
 
 def xt3d_EndDrawing(*a):
     if ready():
         rl.EndDrawing()
-        if _soft():
+        if _ours():
             mouse.polled()
     return ''
 
@@ -2256,13 +2256,13 @@ def xt3d_EndDrawing(*a):
 def xt3d_PollInputEvents(*a):
     if ready():
         rl.PollInputEvents()
-        if _soft():
+        if _ours():
             mouse.polled()
     return ''
 
 
 def xt3d_UpdateCamera(*a):
-    if not _soft():
+    if not _ours():
         return generated.xt3d_UpdateCamera(*a)
     with mouse.steady():
         return generated.xt3d_UpdateCamera(*a)
@@ -2275,7 +2275,7 @@ def xt3d_SetTraceLogLevel(*a):
 
 
 def xt3d_GetMouseDelta(*a):
-    if not _soft():
+    if not _ours():
         return generated.xt3d_GetMouseDelta(*a)
     with mouse.steady():
         return generated.xt3d_GetMouseDelta(*a)

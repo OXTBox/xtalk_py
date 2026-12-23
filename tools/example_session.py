@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """example_session.py - tg-08: the owner plays the 227 raylib examples in the Python window, about 20 a session.
 
-    tools/example_session.sh [N]        session N (without N: the first one not finished)
+    LIB_BAT/play_python_examples.bat [N]   by Windows' own Python, from V: (tools/windows_copy.py); N = the session (without: the next one)
+    tools/example_session.sh [N]        the same in a Linux window (the pointer does not hide there: ISSUES 0090)
     .venv/bin/python -I tools/example_session.py --list     writes the list (LIST below), generated from the examples' own headers
     ... N --test                        a hidden run of session N, 30 frames each, answers nothing down (a check of this tool)
 
@@ -18,15 +19,23 @@ LIST = os.path.join(PROJ, 'LIB_DEV', 'PresentationTube', 'PYTHON_EXAMPLES_SESSIO
 PLAYED = os.path.join(PROJ, 'LIB_LLMIN', 'xtalk_py', 'EXAMPLES_PLAYED.tsv')
 LOGS = os.path.join(ROOT, 'run_files', 'examples_played')
 AGAIN = os.path.join(ROOT, 'data', 'examples_play_again.tsv')     # time <tab> example <tab> what was fixed: asked again if his answer is older
+if os.path.isdir(os.path.join(ROOT, 'examples_xt')):      # the copy for Windows' own Python (tools/windows_copy.py)
+    EXAMPLES = os.path.join(ROOT, 'examples_xt')
+    HOME = open(os.path.join(ROOT, 'home.txt'), encoding='utf-8').read().strip()          # ~/projects as Windows sees it
+    if os.path.isdir(HOME):                               # his words go to the same file, and what was fixed is read there
+        PLAYED = os.path.join(HOME, 'LIB_LLMIN', 'xtalk_py', 'EXAMPLES_PLAYED.tsv')
+        AGAIN = os.path.join(HOME, 'xtalk_py', 'data', 'examples_play_again.tsv')
+    else:
+        PLAYED = os.path.join(ROOT, 'EXAMPLES_PLAYED.tsv')
 SIZE = 20
-NOTES = (('IsFileDropped', 'can take a file dropped on its window; not tried yet: a drop from Windows may not reach this Linux window', True),
-         ('IsGamepad', 'can use a gamepad; not tried yet: it may not reach this Linux window (then it says NOT DETECTED, or use the keys)', True),
+NOTES = (('IsFileDropped', 'can take a file dropped on its window; not tried yet in Python', True),
+         ('IsGamepad', 'can use a gamepad; not tried yet in Python (without one it says NOT DETECTED, or use the keys)', True),
          ('ToggleFullscreen|ToggleBorderless|MaximizeWindow|MinimizeWindow|SetWindowMonitor', 'can take the whole screen or move its window', True),
          ('GetTouch|GetGesture|IsGesture', 'made for a touch screen; the mouse stands in for one finger', True),
-         ('[A-Za-z]*Clipboard', 'copies or pastes; not tried yet between Windows and this Linux window', False),
+         ('[A-Za-z]*Clipboard', 'copies or pastes; try it with another Windows program too', False),
          ('InitAudioDevice', 'makes sound', False),
          ('DisableCursor', 'holds the mouse until you press Esc', False))
-SLOW = {'models_waving_cubes': 17, 'textures_screen_buffer': 22, 'text_3d_drawing': 30}
+SLOW = {'models_waving_cubes': 15, 'textures_screen_buffer': 22, 'text_3d_drawing': 26}     # by Windows' own Python
 
 
 def read(path):
@@ -93,7 +102,7 @@ def start(e, test):
     if test:
         env['XTALK_PLAY_TEST'] = '30'
     with open(log, 'w') as fh:
-        code = subprocess.call([sys.executable, '-I', os.path.join(ROOT, 'tools', 'run_example_xt.py'), e['path'], '--play'],
+        code = subprocess.call([sys.executable, '-I', '-X', 'utf8', os.path.join(ROOT, 'tools', 'run_example_xt.py'), e['path'], '--play'],
                                stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, cwd=ROOT)
     text = open(log, errors='replace').read()
     m = re.search(r'(\d+) frames in \d+ s \((\d+) a second\), (\d+) script errors', text)

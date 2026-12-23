@@ -21,7 +21,10 @@ PROJ = os.path.dirname(ROOT)
 EXAMPLES = os.path.join(PROJ, 'xt3D_Raylib_Livecode_Bridge', 'examples_xt')
 THEIRS = os.path.join(PROJ, 'LIB_BIN', 'raylib', '6.5-dev-master', 'examples')
 KNOWN = os.path.join(ROOT, 'data', 'examples_looked_at.txt')   # pictures and warnings already judged: not flagged again
-PY = os.path.join(ROOT, '.venv', 'bin', 'python')
+PY = sys.executable
+if os.path.isdir(os.path.join(ROOT, 'examples_xt')):      # the copy for Windows' own Python (tools/windows_copy.py)
+    EXAMPLES = os.path.join(ROOT, 'examples_xt')
+    THEIRS = os.path.join(EXAMPLES, 'raylib_examples')
 
 
 def opt(a, k, d):
@@ -40,7 +43,7 @@ def plan(frames, w=800, h=450):
 
 def sim(src, frames, out):
     import numpy as np
-    sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
+    sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'packages')]
     import run_example_xt as R
     from raylib import ffi
     name = os.path.basename(src)[:-len('.livecodescript')]
@@ -101,13 +104,13 @@ def child(cmd, env, timeout):
 
 
 def both(src, frames, out, env):
-    name = os.path.relpath(src, EXAMPLES)[:-len('.livecodescript')]
-    text, code, warn, s = child([PY, '-I', os.path.abspath(__file__), '--sim', src, '--frames', str(frames), '--out', out], env, 100)
+    name = os.path.relpath(src, EXAMPLES)[:-len('.livecodescript')].replace(os.sep, '/')
+    text, code, warn, s = child([PY, '-I', '-X', 'utf8', os.path.abspath(__file__), '--sim', src, '--frames', str(frames), '--out', out], env, 100)
     line = [l for l in text.splitlines() if l.startswith('REVIEW ')]
     rec = {'example': name, 'code': code, 'seconds': s}
     rec.update(json.loads(line[-1][7:]) if line else {'errors': ['no result: ' + ' | '.join(text.strip().splitlines()[-3:])[:400]]})
     rec['warnings'] = warn
-    text, code, warn, s = child([PY, '-I', os.path.join(ROOT, 'tools', 'run_example_xt.py'), src, '--play'],
+    text, code, warn, s = child([PY, '-I', '-X', 'utf8', os.path.join(ROOT, 'tools', 'run_example_xt.py'), src, '--play'],
                                 dict(env, XTALK_PLAY_TEST='60'), 60)
     m = re.search(r'a frame: ([\d.]+) ms \(median\), ([\d.]+)', text)
     n = re.search(r': (\d+) frames in', text)
@@ -154,7 +157,7 @@ def main(a):
         return sim(opt(a, '--sim', ''), frames, out)
     only = [w for w in opt(a, '--only', '').split(',') if w]
     files = [f for f in sorted(glob.glob(os.path.join(EXAMPLES, '*', '*.livecodescript')))
-             if '_parts' not in f and '/build/' not in f and (not only or any(w in f for w in only))]
+             if '_parts' not in f and '/build/' not in f.replace(os.sep, '/') and (not only or any(w in f.replace(os.sep, '/') for w in only))]
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ, WAYLAND_DISPLAY='no-wayland')
     if os.path.exists('/dev/dxg') and os.environ.get('XTALK_GPU', '1') == '1':

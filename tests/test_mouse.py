@@ -89,28 +89,5 @@ E['xt3d_enablecursor']()
 check('let go: no jump', delta(), (0, 0))
 frame()
 check('let go: the mouse is where the pointer is', E['xt3d_getmouseposition']().split(',')[:2], ['780', '20'])
-# no pointer (0090): only while the script hides it and it is over our window
-asked = []
-class Over:                            # the real raylib, but the pointer is over the window or not as we say
-    on = True
-    def __getattr__(self, k):
-        return {'IsCursorOnScreen': lambda: self.on, 'IsWindowFocused': lambda: True}.get(k) or getattr(rl, k)
-over = mouse.rl = Over()
-real, mouse.pointer.hide = mouse.pointer.hide, lambda off: asked.append(off)
-def say(f):
-    if f: E[f]()
-    frame(); return asked[-1]
-check('shown at the start', say(None), False)
-check('HideCursor: no pointer', say('xt3d_hidecursor'), True)
-over.on = False
-check('it leaves our window: back for the others', say(None), False)
-over.on = True
-check('it comes back in: gone again', say(None), True)
-check('ShowCursor: back', say('xt3d_showcursor'), False)
-check('DisableCursor: no pointer', say('xt3d_disablecursor'), True)
-check('EnableCursor: back', say('xt3d_enablecursor'), False)
-del mouse.pointer.hide
-mouse.pointer.hide(True); mouse.pointer.hide(False)     # the real requests, one moment
-check('the window system knows the request', bool(mouse.pointer.x), True)
 print('test_mouse: %s' % ('ALL OK' if not bad else '%d NOT OK' % len(bad)))
 sys.exit(1 if bad else 0)
