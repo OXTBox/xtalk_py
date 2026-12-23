@@ -22,7 +22,45 @@ LEVEL = [rl.LOG_INFO]               # the script's own xt3d_SetTraceLogLevel
 OBEYS = [None]                      # does the pointer go where it is asked? learnt the first time it is tried
 
 
+class Pointer:
+    """No pointer at all (the X server's own XFixesHideCursor). raylib hides it by a see-through picture, which a Linux window under
+    Windows may show as an arrow all the same (the owner, 22 Dec: core_input_mouse, H; ISSUES 0090; microsoft/wslg 376).
+    It counts for every Linux window at once, so it is asked for only while the pointer is over ours, and ends with the program."""
+    def __init__(self):
+        self.off, self.x, self.dpy = False, None, None
+
+    def open(self):
+        import ctypes as C
+        self.x = False
+        try:
+            x11, fix = C.CDLL('libX11.so.6'), C.CDLL('libXfixes.so.3')
+            x11.XOpenDisplay.restype, x11.XDefaultRootWindow.restype = C.c_void_p, C.c_ulong
+            d = x11.XOpenDisplay(None)
+            a, b = C.c_int(), C.c_int()
+            if d and fix.XFixesQueryExtension(C.c_void_p(d), C.byref(a), C.byref(b)):
+                fix.XFixesQueryVersion(C.c_void_p(d), C.byref(a), C.byref(b))
+                if a.value >= 4:                     # HideCursor came with version 4
+                    self.dpy, self.root = C.c_void_p(d), C.c_ulong(x11.XDefaultRootWindow(C.c_void_p(d)))
+                    self.x, self.fix = x11, fix
+        except (OSError, AttributeError):
+            pass
+
+    def hide(self, off):
+        if off == self.off:
+            return
+        if self.x is None:
+            self.open()
+        self.off = off
+        if self.x:
+            (self.fix.XFixesHideCursor if off else self.fix.XFixesShowCursor)(self.dpy, self.root)
+            self.x.XFlush(self.dpy)
+
+
+pointer = Pointer()
+
+
 def reset():
+    pointer.hide(False)
     M.update(on=False, v=(0, 0), last=None, wait=None, silent=0, still=None, seen=False)
 
 
@@ -66,6 +104,7 @@ def let_go():
 
 def polled():
     """raylib has just read the mouse (the end of EndDrawing)"""
+    pointer.hide(bool(rl.IsCursorHidden() and rl.IsCursorOnScreen() and rl.IsWindowFocused()))
     M['still'] = None
     cur, prev = _read()
     if not M['on']:
