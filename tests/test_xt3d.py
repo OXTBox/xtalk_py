@@ -24,7 +24,7 @@ xt3d.install()
 xt3d.load()['xt3d_settraceloglevel']('5')                 # raylib: errors only (bad-input cases warn)
 xt3d.load()['xt3d_inithidden']('64', '64', 'test_xt3d')
 # known, wanted differences: case -> what ours starts with instead
-KNOWN = {'xt3d_Version()': 'xt3d 0.1.0 / raylib '}   # the Python raylib package is built from raylib 6.5-dev
+KNOWN = {'xt3d_Version()': 'xt3d 0.2.0 / raylib '}   # the Python raylib package is built from raylib 6.5-dev
 gold = json.load(open(os.path.join(ROOT, 'tests', 'xt3d_golden.json'), encoding='utf-8'))
 verbose = '-v' in sys.argv
 bad = []
