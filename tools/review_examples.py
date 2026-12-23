@@ -10,6 +10,7 @@ Collected: script errors, errors a `try` swallowed, raylib's WARNING / ERROR lin
   colours  how many different colours the frame has (1 = an empty window)
   moves    whether any frame differs from the first
   like     how near the nearest frame is to raylib's own picture of the example (correlation at 64 x 36, 1 = the same)
+What was already looked at and found right (data/examples_looked_at.txt) is not flagged again.
 Out: DIR/results.jsonl, DIR/<name>.png (the frame most like raylib's picture), a summary of everything flagged.
 """
 import glob, json, math, os, re, subprocess, sys, time
@@ -19,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJ = os.path.dirname(ROOT)
 EXAMPLES = os.path.join(PROJ, 'xt3D_Raylib_Livecode_Bridge', 'examples_xt')
 THEIRS = os.path.join(PROJ, 'LIB_BIN', 'raylib', '6.5-dev-master', 'examples')
+KNOWN = os.path.join(ROOT, 'data', 'examples_looked_at.txt')   # pictures and warnings already judged: not flagged again
 PY = os.path.join(ROOT, '.venv', 'bin', 'python')
 
 
@@ -115,19 +117,29 @@ def both(src, frames, out, env):
     return rec
 
 
-def flags(r):
+def looked_at():
+    out = {}
+    for l in open(KNOWN, encoding='utf-8'):
+        if not l.startswith('#') and l.count('\t') == 2:
+            n, kind, why = l.rstrip('\n').split('\t')
+            out.setdefault(n, {})[kind] = why
+    return out
+
+
+def flags(r, known):
     f, p = [], r['play']
     if r['code'] != 0 or r.get('errors'):
         f.append('sim error %s %s' % (r['code'], (r.get('errors') or [''])[0]))
     if p['code'] != 0 or p['errors'] or p['frames'] < 60:
         f.append('play %s, %d frames %s' % (p['code'], p['frames'], (p['errors'] or [''])[0]))
     f += ['caught: ' + c for c in sorted(set(r.get('caught', []) + p['caught']))[:2]]
-    f += sorted(set(r['warnings'] + p['warnings']))[:3]
-    if r.get('colours', 0) < 3:
+    if 'warning' not in known:
+        f += sorted(set(r['warnings'] + p['warnings']))[:3]
+    if r.get('colours', 0) < (2 if 'look' in known else 3):
         f.append('empty picture (%s colours)' % r.get('colours'))
     if r.get('ms', 0) > 16 or (p['ms'] or 0) > 20:
         f.append('slow: sim %s ms, play %s ms' % (r.get('ms'), p['ms']))
-    if (r.get('like') or 0) < .5:
+    if (r.get('like') or 0) < .5 and 'look' not in known:
         f.append('unlike raylib\'s picture: %s' % r.get('like'))
     return f
 
@@ -144,10 +156,10 @@ def main(a):
     env = dict(os.environ, WAYLAND_DISPLAY='no-wayland')
     if os.path.exists('/dev/dxg') and os.environ.get('XTALK_GPU', '1') == '1':
         env.update(GALLIUM_DRIVER='d3d12', MESA_D3D12_DEFAULT_ADAPTER_NAME=os.environ.get('XTALK_GPU_NAME', 'NVIDIA'))
-    t, bad = time.time(), 0
+    t, bad, known = time.time(), 0, looked_at()
     with open(os.path.join(out, 'results.jsonl'), 'w') as fh, ThreadPoolExecutor(int(opt(a, '--jobs', '8'))) as ex:
         for r in ex.map(lambda f: both(f, frames, out, env), files):
-            r['flags'] = flags(r)
+            r['flags'] = flags(r, known.get(r['example'].split('/')[1], {}))
             fh.write(json.dumps(r) + '\n'); fh.flush()
             if r['flags']:
                 bad += 1

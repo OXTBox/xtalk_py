@@ -18,10 +18,11 @@ LIST = os.path.join(PROJ, 'LIB_DEV', 'PresentationTube', 'PYTHON_EXAMPLES_SESSIO
 PLAYED = os.path.join(PROJ, 'LIB_LLMIN', 'xtalk_py', 'EXAMPLES_PLAYED.tsv')
 LOGS = os.path.join(ROOT, 'run_files', 'examples_played')
 SIZE = 20
-NOTES = (('IsFileDropped', 'wants a file dropped on its window: from Windows onto this Linux window that may not arrive', True),
-         ('IsGamepad', 'a gamepad does not reach Linux programs here: expect NOT DETECTED (or play it with the keys)', True),
+NOTES = (('IsFileDropped', 'can take a file dropped on its window; not tried yet: a drop from Windows may not reach this Linux window', True),
+         ('IsGamepad', 'can use a gamepad; not tried yet: it may not reach this Linux window (then it says NOT DETECTED, or use the keys)', True),
          ('ToggleFullscreen|ToggleBorderless|MaximizeWindow|MinimizeWindow|SetWindowMonitor', 'can take the whole screen or move its window', True),
          ('GetTouch|GetGesture|IsGesture', 'made for a touch screen; the mouse stands in for one finger', True),
+         ('[A-Za-z]*Clipboard', 'copies or pastes; not tried yet between Windows and this Linux window', False),
          ('InitAudioDevice', 'makes sound', False),
          ('DisableCursor', 'holds the mouse until you press Esc', False))
 SLOW = {'models_waving_cubes': 17, 'textures_screen_buffer': 22, 'text_3d_drawing': 30}

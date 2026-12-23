@@ -1,0 +1,70 @@
+# review_examples.py: what was looked at and found right (22 Dec 2026, Claude). name <tab> kind <tab> verdict
+# kinds: look = low likeness or nearly empty picture; warning = a raylib warning; a new kind of flag is still reported
+audio_module_playing	look	the same scene as raylib's picture, another moment or mouse place
+audio_music_stream	look	the same scene as raylib's picture, another moment or mouse place
+audio_sound_loading	look	the same scene as raylib's picture, another moment or mouse place
+audio_sound_multi	look	the same scene as raylib's picture, another moment or mouse place
+audio_sound_positioning	look	the same scene as raylib's picture, another moment or mouse place
+audio_spectrum_visualizer	look	the same scene as raylib's picture, another moment or mouse place
+core_3d_camera_first_person	look	the same scene as raylib's picture, another moment or mouse place
+core_3d_camera_fps	look	the same scene as raylib's picture, another moment or mouse place
+core_basic_window	look	the same scene as raylib's picture, another moment or mouse place
+core_custom_logging	look	the same scene as raylib's picture, another moment or mouse place
+core_directory_files	look	the same scene as raylib's picture, another moment or mouse place
+core_drop_files	look	the same scene as raylib's picture, another moment or mouse place
+core_input_gestures	look	the same scene as raylib's picture, another moment or mouse place
+core_input_mouse	look	the same scene as raylib's picture, another moment or mouse place
+core_input_multitouch	look	the same scene as raylib's picture, another moment or mouse place
+core_monitor_detector	look	this machine's monitor
+core_random_sequence	look	the same scene as raylib's picture, another moment or mouse place
+core_scissor_test	look	the same scene as raylib's picture, another moment or mouse place
+core_screen_recording	look	the same scene as raylib's picture, another moment or mouse place
+core_smooth_pixelperfect	look	the same scene as raylib's picture, another moment or mouse place
+core_window_should_close	look	the same scene as raylib's picture, another moment or mouse place
+core_window_web	look	the same scene as raylib's picture, another moment or mouse place
+models_basic_voxel	look	the same scene as raylib's picture, another moment or mouse place
+models_first_person_maze	look	the same scene as raylib's picture, another moment or mouse place
+models_loading_vox	look	the same scene as raylib's picture, another moment or mouse place
+models_mesh_generation	look	the same scene as raylib's picture, another moment or mouse place
+models_skybox_rendering	look	another sky picture (raylib 6.2 loads no .hdr)
+shaders_basic_lighting	look	the same scene as raylib's picture, another moment or mouse place
+shaders_custom_uniform	look	the same scene as raylib's picture, another moment or mouse place
+shaders_deferred_rendering	look	black background, raylib's picture white: same shader file, its code gives black
+shaders_fog_rendering	look	the same scene as raylib's picture, another moment or mouse place
+shaders_hot_reloading	look	the same scene as raylib's picture, another moment or mouse place
+shaders_hybrid_rendering	look	the same scene as raylib's picture, another moment or mouse place
+shaders_lightmap_rendering	look	the same scene as raylib's picture, another moment or mouse place
+shaders_mesh_instancing	look	cubes look smaller: same camera, cube and transforms as raylib's source; its picture was taken nearer
+shaders_spotlight_rendering	look	the same scene as raylib's picture, another moment or mouse place
+shapes_ball_physics	look	the same scene as raylib's picture, another moment or mouse place
+shapes_double_pendulum	look	the same scene as raylib's picture, another moment or mouse place
+shapes_easings_ball	look	the same scene as raylib's picture, another moment or mouse place
+shapes_easings_box	look	the same scene as raylib's picture, another moment or mouse place
+shapes_easings_rectangles	look	the same scene as raylib's picture, another moment or mouse place
+shapes_easings_testbed	look	the same scene as raylib's picture, another moment or mouse place
+shapes_ellipse_collision	look	the same scene as raylib's picture, another moment or mouse place
+shapes_hilbert_curve	look	the same scene as raylib's picture, another moment or mouse place
+shapes_kaleidoscope	look	the same scene as raylib's picture, another moment or mouse place
+shapes_lines_bezier	look	the same scene as raylib's picture, another moment or mouse place
+shapes_lines_drawing	look	the same scene as raylib's picture, another moment or mouse place
+shapes_logo_raylib_anim	look	the same scene as raylib's picture, another moment or mouse place
+shapes_math_angle_rotation	look	the same scene as raylib's picture, another moment or mouse place
+shapes_mouse_trail	look	the same scene as raylib's picture, another moment or mouse place
+shapes_rectangle_scaling	look	the same scene as raylib's picture, another moment or mouse place
+shapes_rounded_rectangle_drawing	look	the same scene as raylib's picture, another moment or mouse place
+shapes_simple_particles	look	the same scene as raylib's picture, another moment or mouse place
+shapes_splines_drawing	look	the same scene as raylib's picture, another moment or mouse place
+shapes_top_down_lights	look	the same scene as raylib's picture, another moment or mouse place
+text_codepoints_loading	warning	the font has 48 of the 49 letters asked for
+text_font_filters	look	the same scene as raylib's picture, another moment or mouse place
+text_font_filters	warning	raylib gives the same warning for this font without xTalk
+text_font_loading	warning	raylib gives the same warnings for this font without xTalk (the font has 184 of the 250 letters)
+text_font_sdf	look	the same scene as raylib's picture, another moment or mouse place
+text_strings_management	look	the same scene as raylib's picture, another moment or mouse place
+text_unicode_emojis	look	the same scene as raylib's picture, another moment or mouse place
+textures_fog_of_war	look	the same scene as raylib's picture, another moment or mouse place
+textures_image_generation	look	the same scene as raylib's picture, another moment or mouse place
+textures_mouse_painting	look	the same scene as raylib's picture, another moment or mouse place
+textures_particles_blending	look	the same scene as raylib's picture, another moment or mouse place
+textures_sprite_explosion	look	the same scene as raylib's picture, another moment or mouse place
+textures_tiled_drawing	look	the same scene as raylib's picture, another moment or mouse place
