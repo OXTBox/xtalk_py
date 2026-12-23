@@ -7,3 +7,5 @@
 2026-12-23 00:37	textures / textures_sprite_stacking	nothing changed, the keys work: HOLD A or D for 2-3 seconds and watch "current speed" (30 at the start). A slows it, then turns it the other way
 2026-12-23 00:37	text / text_font_sdf	nothing changed, SDF is the sharp one: wheel up to about 80, then hold Space. Red SDF! = sharp text; grey "default font" = blocky
 2026-12-23 00:49	text / text_rectangle_bounds	nothing changed, it is as raylib made it: OFF still stays in the box, but cuts words in the middle (eiusmod t / empor). ON moves the whole word down
+2026-12-23 01:28	shaders / shaders_depth_rendering	Z now turns the view back to the cube (raylib itself forgot that key). Move the mouse until the cube is out of sight, then Z
+2026-12-23 01:28	shaders / shaders_mandelbrot_set	nothing changed, the arrows work but hardly show from far away: press 1 first, then Down four times (the middle goes black), Up brings it back
