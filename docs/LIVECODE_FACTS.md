@@ -736,3 +736,15 @@ delete... messages, no focusOut and runs no setProp / getProp handlers yet.
 - **the mode of a stack**: 1 while it is open, also hidden; 0 closed.
 - **start player / stop player** (22 Dec, OXT-Beyond and 9.6.3 headless, a player with no media or a missing file): no error; the
   paused (OXT-Beyond false, 9.6.3 true) and the currentTime (0) stay as they were. Ours: accepted, nothing happens (no sound here).
+
+## The fileName of a made stack; focus in a stack that is not shown; $NAME in arguments (22 Dec, tg-06)
+
+Measured in OXT-Beyond and the 9.6.3 server (oxt_headless.py --engine both); the focus also in LiveCode 9.6.3 on Windows
+(`lcmcp --standalone run --server`).
+
+| What | The engines |
+|---|---|
+| `create invisible stack "S"`, `set the fileName of stack "S" to "/a/x.livecode"` (no such file) | accepted, the result empty; the fileName and the effective fileName give it back; the long id = `stack "/a/x.livecode"` (OXT-Beyond) |
+| `focus on field "zf"` / `select after char 4 of field "zf"` in an invisible stack (mode 1) | the focusedObject stays empty; the selectedChunk = `char 5 to 4 of field 1` (here: empty) |
+| `T.Show $HOME & "/a", 1`, `dispatch "X" to me with $HOME & "/b"` | `$HOME` starts an expression there as anywhere |
+| `put "zz" into $NAME` (also after, add) | sets the environment variable, shell() sees it. Not built here: "can't put into that" |

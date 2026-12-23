@@ -169,6 +169,7 @@ check('option menu: opens on the click, label = pick, no mouseUp after it',
       (rt.G['glog'], rt.get('button "OM"', 'label')), ('om:Green;', 'Green'))
 check('no script errors', rt.errors, [])
 rt.run('put "x" into URL "file:/tmp/escape_test.txt"')
+os.makedirs(os.path.join(ROOT, "run_files", "test", "Documents"), exist_ok=True)     # a fresh download has none yet
 rt.run('put "y" into URL ("file:" & specialFolderPath("Documents") & "/in.txt")')
 home = rt.host.folders['home']
 check('a write outside the sandbox is redirected into it',
@@ -1095,6 +1096,24 @@ rt.tick(1000)
 check('... repeatCount 0 holds it; a frame past the end is the last', rt.eval('the currentFrame of image "Gif"'), '3')
 rt.run('put empty into image "Gif"')
 check('... emptied: no frames', rt.eval('the frameCount of image "Gif"'), '0')
+
+# tg-06 (22 Dec 2026), each measured in the real engines (LIVECODE_FACTS)
+rt.run('create invisible stack "S30"\nset the fileName of stack "S30" to "/tmp/zz_none/x.livecode"')
+check('the fileName of a made stack: kept, its long id follows, found by both',
+      rt.run('put the fileName of stack "S30" && the long id of stack "S30" into r\n'
+             'return r && there is a stack "S30" && there is a stack "/tmp/zz_none/x.livecode"'),
+      '/tmp/zz_none/x.livecode stack "/tmp/zz_none/x.livecode" true true')
+rt.run('put the defaultStack into was\nset the defaultStack to "S30"\ncreate field "zf"\nset the defaultStack to was')
+_was = rt.focused
+rt.run('focus on field "zf" of stack "S30"')
+check('a stack that is not shown never gets the keyboard', rt.focused is _was, True)
+rt.run('set the destroyStack of stack "S30" to true\nclose stack "S30"')
+check('... destroyStack still frees it, with a fileName too', any(x.name == 'S30' for x in rt.harvest.stacks), False)
+os.environ['ZZ_TG06'] = '/base'
+rt.set_script(rt.default_stack, 'command T.Env pA, pB\nreturn pA & "|" & pB\nend T.Env\n')
+check('$NAME first in the arguments of a command and of dispatch',
+      rt.run('T.Env $ZZ_TG06 & "/a", 1\nput the result into r\ndispatch "T.Env" to this stack with $ZZ_TG06 & "/b", 2\nreturn r && the result'),
+      '/base/a|1 /base/b|2')
 
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)

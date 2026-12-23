@@ -861,7 +861,7 @@ class Parser:
 
     def starts_expr(self, o=0):
         k, s, _ = self.peek(o)
-        if k in ('num', 'str'):
+        if k in ('num', 'str', 'env'):          # env: $HOME & "/a" as an argument (tg-06)
             return True
         if k == 'op':
             return s in ('(', '-', '+')

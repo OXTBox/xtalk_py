@@ -453,6 +453,7 @@ class StackHost(Host):
                                              else None) or LIVECODE_TYPE_DEFAULTS)
         st.mainstack = st
         st.filename = ''
+        st.made = True                         # by a script: destroyStack frees it, also once it has a fileName
         st.props['visible'] = 'false' if invisible else 'true'
         rt.harvest.stacks.append(st)
         rt.opened.add(id(st))
@@ -956,6 +957,12 @@ class StackHost(Host):
             return
         if p == 'custompropertyset':
             o.cps = str(value)
+            return
+        if p in ('filename', 'effective filename') and o.type == 'stack':
+            # the file a stack would be saved in; it need not exist. Its long id follows (measured 22 Dec in OXT-Beyond,
+            # LIVECODE_FACTS): how the games bench's tests put a made stack in the bench's folder (tg-06)
+            o.filename = str(value)
+            self.rt.names_changed()
             return
         if p in ('imagedata', 'alphadata') and o.type == 'image':
             # the picture's pixels as text (4 bytes a pixel: unused, r, g, b; rows from the top); the window
@@ -1555,7 +1562,8 @@ class StackHost(Host):
         rt = self.rt
         if st is rt.harvest.main or str(self.obj_prop(st, 'destroystack')).lower() != 'true':
             return
-        if st in rt.harvest.stacks and getattr(st, 'mainstack', None) is st and not st.filename:
+        if st in rt.harvest.stacks and getattr(st, 'mainstack', None) is st and (
+                not st.filename or getattr(st, 'made', False)):
             rt.forget_stack(st)
 
     @staticmethod
