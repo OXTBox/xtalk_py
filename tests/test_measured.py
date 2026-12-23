@@ -370,6 +370,30 @@ function t
    put "," & (the long id of card 1 of stack "LidSO" ends with " of " & tA) after tR
    return tR
 end t''', 'true,true,true,stack "LidSO",LidSO,true'),
+    ('typing: textChanged, the selectedLine / Chunk / Field; the target is the object (measured 23 Dec, tg-09)', '''
+global gP, gQ
+function t
+   local tR
+   create stack "TcT"
+   set the defaultStack to "TcT"
+   create field "F"
+   set the text of field "F" to "one" & cr & "two"
+   set the script of field "F" to "on textChanged" & cr & "global gP" & cr & "put the selectedLine & slash after gP" & cr & "end textChanged"
+   put empty into gP
+   set the text of field "F" to "one" & cr & "two" & cr & "thr"
+   go stack "TcT"
+   select after char 1 of line 2 of field "F"
+   put gP & the selectedLine & "," & the selectedChunk & "," & the selectedField into tR
+   type "Q"
+   wait 50 milliseconds with messages
+   put "|" & gP & line 2 of field "F" after tR
+   create button "B"
+   create button "B"
+   set the script of button 2 to "on T2" & cr & "global gQ" & cr & "put the target & comma & the number of the target into gQ" & cr & "put the target into tX" & cr & "put comma & the number of tX after gQ" & cr & "end T2"
+   dispatch "T2" to button 2
+   put "|" & gQ & "|" & the long owner of button 1 & "|" & the long owner of card 1 after tR
+   return tR
+end t''', 'line 2 of field 1,char 6 to 5 of field 1,field 1|line 2 of field 1/tQwo|button "B",2,1|card id 1002 of stack "TcT"|stack "TcT"'),
     ('set the menuHistory: menuPick new, old at once; none when locked; new text = line 1 (measured 23 Dec, tg-09)', '''
 global gP
 function t

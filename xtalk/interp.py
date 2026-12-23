@@ -2,7 +2,7 @@
 import os, copy
 import math, random, time, base64, re
 from . import chunks as ch
-from .values import XtError, XtArray, CASE, array_cmp, to_num, fmt_num, numstr, plain, to_text, to_bool, is_numeric_text, compare, fold, NUMBER_FORMAT
+from .values import TargetName, XtError, XtArray, CASE, array_cmp, to_num, fmt_num, numstr, plain, to_text, to_bool, is_numeric_text, compare, fold, NUMBER_FORMAT
 from .parser import parse_script, parse_expr, parse_statements, OBJTYPES
 from .host import Host, wildcard, filter_pattern_parts
 
@@ -752,6 +752,9 @@ class Interp:
         mode = words[0] if words and words[0] in ('after', 'before') else 'all'
         if n[0] == 'propof' and n[1] == 'text' and n[2][0] == 'obj':
             return self.host.select(self.desc(n[2], fr), mode, 0, 0)
+        if n[0] == 'chunk' and n[4][0] == 'chunk':         # char 2 of line 1 of field F
+            r = self.field_chunk(n, fr)
+            return self.host.select(r[0], mode, r[1], r[2]) if r else None
         if n[0] == 'chunk' and n[4][0] == 'obj':
             kind, a, b, inner = n[1], n[2], n[3], n[4]
             desc = self.desc(inner, fr)
@@ -816,6 +819,8 @@ class Interp:
 
     def assign(self, target, value, mode, fr):
         k = target[0]
+        if type(value) is TargetName:
+            value = ''.join(value)               # a variable holds the target's name, not the object (measured 23 Dec)
         if k == 'var':
             self.put_var(fr, target[1], value, mode)
             return

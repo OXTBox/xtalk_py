@@ -460,7 +460,7 @@ class FastGen(Gen):
     # ------------------------------------------------------------ statements
     def s_put(self, s, ind):
         e, mode, t = s[1], s[2], s[3]
-        raw = e[0] in ('var', 'idx', 'call')             # may be an array: copied on put
+        raw = e[0] in ('var', 'idx', 'call') or e == ('prop', 'target')     # may be an array: copied on put (the target: its name)
         code = self.val(e)
         if t[0] == 'var' and mode == 'into' and self.cls.get(t[1].lower()) != 'ME':
             self.emit(ind, self.assign(t, code, mode, raw))

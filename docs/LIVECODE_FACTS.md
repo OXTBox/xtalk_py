@@ -797,3 +797,9 @@ look 32, 23, 32. An opaque or menu button does take the stack's.
 - `the enabled` = not the disabled, to read and to set.
 - `the mouseLoc` without a screen: the screen's 0,0 counted from the window's corner (window at -10,89: 10,-89).
 - `set the text` of a menu button (every menuMode): the menuHistory is 1 again, no menuPick.
+- Typing, Backspace, Return, paste in a field: `textChanged` to the field a moment later, the caret already behind it; a script's own
+  change sends none. With the caret in a field `the selectedLine` = "line 2 of field 1", `the selectedChunk` = "char 6 to 5 of field 1",
+  `the selectedField` = "field 1"; all empty without one.
+- `the target` in `the short name of the target` is the object itself, also when another control has its name or a script changed the
+  defaultStack; put into a variable it is only its name.
+- `the long owner`: of a control "card id 1002 of stack "S"", of a card "stack "S"". `the number of` a control counts its own kind (grouped ones too); `the layer` counts all.

@@ -163,6 +163,11 @@ def fmt_num(n):
         s = s.rstrip('0').rstrip('.')
     return '0' if s in ('-0', '') else s
 
+class TargetName(str):
+    """the target's name that still knows its object (host.global_prop); put into a variable it is plain text"""
+    __slots__ = ('obj',)
+
+
 def to_text(v):
     if isinstance(v, str):
         if type(v) is NumStr and v.fmt != NUMBER_FORMAT[0]:   # numberFormat applies when a number becomes

@@ -1619,6 +1619,8 @@ class StackRuntime:
         self.sel = (s + len(text), s + len(text))
         self.field_changed = True
         self.changed = True
+        if s != e or text:                     # what a hand changed: textChanged, with the caret already behind it (measured
+            self.engine_message(f, 'textChanged')      # 23 Dec, both engines; a script's own change sends none)
 
     def editable(self, o):
         h = self.host.obj_prop

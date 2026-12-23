@@ -7,7 +7,7 @@ docs/LIVECODE_FACTS.md ("Objects and messages").
 """
 import math, os, re, subprocess, sys
 from ..host import Host
-from ..values import XtError, to_num, to_text
+from ..values import TargetName, XtError, to_num, to_text
 from ..parser import tokenize, ORDINALS
 from .model import CHANGES, CONTROL_TYPES, to_xtalk, Obj, Props, regular_points
 from . import styled
@@ -240,6 +240,8 @@ class StackHost(Host):
         return t
 
     def resolve(self, desc, must=True):
+        if type(desc) is TargetName and desc.obj.stack.ids.get(desc.obj.id) is desc.obj:
+            return desc.obj
         d = desc.strip()
         if d.lower().replace('the ', '') in self.TEMPLATES:
             return self.template(self.TEMPLATES[d.lower().replace('the ', '')])
@@ -769,7 +771,30 @@ class StackHost(Host):
             s, e = sorted(rt.sel)
             return rt.focused.text[s:e]
         if p == 'target':
-            return self.name_of(rt.target) if rt.target is not None else ''
+            if rt.target is None:
+                return ''
+            if rt.target.type != 'stack':          # `the long id of the target` is the very object, also when another one has
+                t = TargetName(self.name_of(rt.target))      # its name (an overlay's line 1 and the menu's) or a script made
+                t.obj = rt.target                            # another stack the defaultStack (measured 23 Dec, both engines)
+                return t
+            return self.name_of(rt.target)
+        if p in ('selectedline', 'selectedchunk', 'selectedfield'):    # where the caret or the selection is (measured 23 Dec)
+            f = rt.focused
+            if f is None:
+                return ''
+            if p == 'selectedline':
+                hl = self.obj_prop(f, 'selectedline') if self.obj_prop(f, 'listbehavior') == 'true' else None
+                if hl is not None:
+                    return hl
+            n = next((i for i, c in enumerate([c for c in f.card.flat() if c.type == 'field'], 1) if c is f), 0)
+            s, e = sorted(rt.sel)
+            if p == 'selectedfield':
+                return 'field %d' % n
+            if p == 'selectedchunk':
+                return 'char %d to %d of field %d' % (s + 1, e, n)
+            a = f.text.count('\n', 0, s) + 1
+            b = a + f.text.count('\n', s, max(s, e - 1))
+            return 'line %d of field %d' % (a, n) if a == b else 'line %d to %d of field %d' % (a, b, n)
         if p == 'topstack':                    # stack "Name" (measured 25 Nov)
             return 'stack "%s"' % rt.default_stack.name
         if p == 'defaultstack':                # stack "Name" (measured 25 Nov, twice: the short name of it is the
@@ -962,6 +987,10 @@ class StackHost(Host):
         if p == 'number':
             if o.type == 'card':
                 return str(o.stack.children.index(o) + 1)
+            if o.card is not None:             # among the controls of its own kind, groups' too (measured 23 Dec, both engines)
+                n = next((i for i, c in enumerate((c for c in o.card.flat() if c.type == o.type), 1) if c is o), 0)
+                if n:
+                    return str(n)
             return str(o.layer)
         if p == 'layer':
             return str(o.layer)
@@ -994,6 +1023,8 @@ class StackHost(Host):
             return self.field_formatted(o, p)
         if p == 'owner':
             return self.name_of(o.parent) if o.parent is not None else ''
+        if p == 'long owner':                  # of a card: stack "S"; of a control: card id 1002 of stack "S" (measured 23 Dec)
+            return self.name_of(o.parent, 'long') if o.parent is not None else ''
         if p == 'script':
             return o.script
         if p == 'mainstack':
@@ -1571,6 +1602,10 @@ class StackHost(Host):
                 rt.set_focus(o if rt.editable(o) else None)
             return ''
         if name == 'select':
+            return ''
+        if name == 'type' and es:              # type "abc": the keys, one after the other, to the field with the caret
+            for ch in to_text(es[0]).replace('\r', '\n').replace('\x08', '\b'):
+                rt.type_char(ch)
             return ''
         if name in ('copy', 'cut', 'paste') and not es:   # the selected text of the focused field
             rt.edit_action(name)

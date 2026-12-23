@@ -7,7 +7,7 @@
    real engine after each step.
 2. What the engine without a screen can not do, in Python alone: menus picked, tabs clicked, Play, and signs like the stars drawn.
 """
-import concurrent.futures, os, subprocess, sys
+import concurrent.futures, os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -45,6 +45,41 @@ def maker():
         s.step('click %d,%d' % ((a + b) // 2, o.rect[1] + 8))
         s.step('frames 3')
         ck('Maker: a click on the tab %s shows its controls' % word, ev(s, 'the visible of group "%s" of card "Maker"%s' % (group, S)), 'true')
+    _, a, b = s.rt.tab_boxes(o)[0][1]
+    s.step('click %d,%d' % ((a + b) // 2, o.rect[1] + 8))
+    # the owner's four of 23 Dec: the list picks, a right click makes it a field, what is typed is the menu's
+    li = s.rt.host.resolve('field "List" of card "Maker"' + S)
+    x, y = li.rect[0] + 20, li.rect[1] + 46
+    s.step('click %d,%d' % (x, y))
+    ck('Maker: a click on the list picks its line', ev(s, 'the text of field "LineNow" of card "Maker"' + S), '3 of 6')
+    s.rt.mouse_up(x, y, 3, down_on=s.rt.mouse_down(x, y, 3))
+    ck('Maker: a right click makes the list a field', ev(s, 'the lockText of field "List" of card "Maker"' + S), 'false')
+    s.step('click %d,%d' % (x, y))
+    s.step('type Q')
+    ck("Maker: what is typed is the menu's", 'Q' in ev(s, 'Screens.MenuList(value("Mk.Menu()", stack "Menu_Screen_Maker"))').split('\n')[2])
+    s.rt.mouse_up(x, y, 3, down_on=s.rt.mouse_down(x, y, 3))
+    ck('Maker: and a right click back', ev(s, 'the listBehavior of field "List" of card "Maker"' + S), 'true')
+    # an overlay's line has the same name as the menu's: the click is the overlay's
+    here = os.path.join(s.rt.host.folders['home'], 'Overlay_example.txt')
+    shutil.copy(os.path.expanduser('~/projects/LIB_SCREENS/Data/Default/MyGame/Screens/Overlay_example.txt'), here)
+    s.rt.dialog_answers = [here]
+    _, a, b = s.rt.tab_boxes(o)[0][2]
+    s.step('click %d,%d' % ((a + b) // 2, o.rect[1] + 8))
+    s.step('click button "OverlayLoad"' + S)
+    s.step('frames 5')
+    g = next(c for c in s.rt.default_stack.current.children if c.name == 'ScreensOverlay')
+    r = next(c for c in g.flat() if c.name == 'ScreensMenu_1').rect
+    s.step('click %d,%d' % ((r[0] + r[2]) // 2, (r[1] + r[3]) // 2))
+    s.step('frames 20')
+    ck("Maker: a click on the overlay is the overlay's", 'put 6 * 7 -> 42' in ev(s, 'value("sSay", stack "Menu_Screen_Maker")'))
+    # games picked one after the other: no error (the target and the long owner, while a game is the defaultStack)
+    _, a, b = s.rt.tab_boxes(o)[0][0]
+    s.step('click %d,%d' % ((a + b) // 2, o.rect[1] + 8))
+    gl = s.rt.host.resolve('field "GameList" of card "Maker"' + S).rect
+    for dy in (60, 100):
+        s.step('click %d,%d' % (gl[0] + 40, gl[1] + dy))
+        s.step('frames 20')
+    ck('Maker: a picked game plays, no script errors', s.step('errors')[1], 'none')
     _, a, b = s.rt.tab_boxes(o)[0][1]
     s.step('click %d,%d' % ((a + b) // 2, o.rect[1] + 8))
     for button, pick, field in (('Anchor', 'Top Left', 'Anchor'), ('Frame', None, None), ('Effects', None, None), ('Pictures', None, None),

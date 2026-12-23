@@ -103,6 +103,7 @@ def main(a):
     import time
     t0 = time.time()
     rt.log_clicks = []                     # what was clicked, for the report at the end
+    rt.error_log = os.path.join(ROOT, 'run_files', 'app_errors.log')     # every script error, at once (View.save_errors)
     from xtalk.stack.view import window_scale, remember_scale
     name = rt.default_stack.name
     v = View(rt, scale=window_scale(name), show_after_open=True)   # our scaleFactor: Windows' own (125% -> 1.25) or the remembered one

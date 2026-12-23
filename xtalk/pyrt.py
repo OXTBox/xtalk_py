@@ -6,7 +6,7 @@ a translated handler may `do` a string, and an interpreted one may call a transl
 """
 import warnings
 from . import chunks as ch                                    # noqa: F401  (used by generated code)
-from .values import XtError, XtArray, to_text, to_num, to_bool, numstr, plain   # noqa: F401
+from .values import TargetName, XtError, XtArray, to_text, to_num, to_bool, numstr, plain   # noqa: F401
 from .interp import (Interp, Frame, BUILTINS as B, EXTERNALS, CONST as K, Thrown, Break, Pass,   # noqa: F401
                      ExitRepeat, NextRepeat, _re_search, binary_decode)
 from .interp import split_value as rt_split_value, combine_value as rt_combine_value   # noqa: F401
@@ -278,6 +278,8 @@ def CP(v):
         return v
     if t is Unset:
         return str.__str__(v)
+    if t is TargetName:                  # a variable holds the target's name, not the object (measured 23 Dec)
+        return ''.join(v)
     return copy.deepcopy(v) if isinstance(v, dict) else v
 
 

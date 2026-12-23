@@ -302,6 +302,7 @@ class View:
         except ImportError:
             pass
         self.fonts = {}
+        self.errors_saved = 0          # save_errors()
         self.symbol_fonts = {}         # letter height -> (font, the signs in it): symbols()
         self.boxes = {}                # texture id -> font_box, the fonts other than Segoe UI
         self.pictures = {}             # id(image) -> (its Picture, the frame, the texture)
@@ -1401,7 +1402,8 @@ class View:
             self.feed_keys(io)
         if self.panel and (rt.errors or rt.load_errors):
             imgui.set_next_window_size(imgui.ImVec2(360 * self.scale, 120 * self.scale), imgui.Cond_.first_use_ever)
-            imgui.begin('Runtime  (F2 hides)')
+            where = '   saved in ' + self.rt.error_log if getattr(self.rt, 'error_log', None) else ''
+            imgui.begin('Script errors, for Claude  (F2 hides)' + where + '###runtime')
             for msg, obj, err in rt.errors[-8:]:
                 imgui.text_colored(imgui.ImVec4(1, 0.4, 0.4, 1), '%s in %s: %s' % (msg, obj, err))
             for a in rt.answers[-5:]:
@@ -1854,12 +1856,31 @@ class View:
             rl.end_drawing()
             self.after_frame()
 
+    def save_errors(self):
+        """the owner's own window: every script error goes to rt.error_log at once, with what was clicked before it (his
+        question of 23 Dec: does the panel write a file somewhere you can read?)"""
+        rt = self.rt
+        n = len(rt.errors)
+        if n < self.errors_saved:
+            self.errors_saved = 0
+        if n > self.errors_saved:
+            new, self.errors_saved = rt.errors[self.errors_saved:n], n
+            try:
+                with open(rt.error_log, 'a', encoding='utf-8') as f:
+                    for msg, obj, err in new:
+                        f.write('%s  %s: %s in %s: %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), rt.default_stack.name, msg, obj, err))
+                    f.write('      before it: %s\n' % ', '.join(getattr(rt, 'log_clicks', [])[-6:]))
+            except OSError:
+                pass
+
     def after_frame(self):
         """after every drawn frame (the main loop, waits, menus, dialogs): a close-box click in play mode ends
         the program at once, whatever the scripts are doing (the owner, 25 Nov: the close box is absolute).
         With the window rules a click is counted here, once a frame (raylib says it for one frame only), and
         answered with closeStackRequest by the main loop (run) once the scripts are back there; a second
         click before that closes for sure (a script that never gets back)"""
+        if getattr(self.rt, 'error_log', None):
+            self.save_errors()
         if self.on_close is not None or not self.rules:
             self.should_close()
             return
