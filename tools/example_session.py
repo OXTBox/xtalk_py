@@ -17,6 +17,7 @@ EXAMPLES = os.path.join(PROJ, 'xt3D_Raylib_Livecode_Bridge', 'examples_xt')
 LIST = os.path.join(PROJ, 'LIB_DEV', 'PresentationTube', 'PYTHON_EXAMPLES_SESSIONS.md')
 PLAYED = os.path.join(PROJ, 'LIB_LLMIN', 'xtalk_py', 'EXAMPLES_PLAYED.tsv')
 LOGS = os.path.join(ROOT, 'run_files', 'examples_played')
+AGAIN = os.path.join(ROOT, 'data', 'examples_play_again.tsv')     # time <tab> example <tab> what was fixed: asked again if his answer is older
 SIZE = 20
 NOTES = (('IsFileDropped', 'can take a file dropped on its window; not tried yet: a drop from Windows may not reach this Linux window', True),
          ('IsGamepad', 'can use a gamepad; not tried yet: it may not reach this Linux window (then it says NOT DETECTED, or use the keys)', True),
@@ -59,8 +60,14 @@ def played():
         for l in open(PLAYED, encoding='utf-8'):
             b = l.rstrip('\n').split('\t')
             if len(b) >= 4:
-                out[b[2]] = b[3]
-    return out
+                out[b[2]] = (b[0], b[3])
+    fixed = {}
+    if os.path.exists(AGAIN):
+        for l in open(AGAIN, encoding='utf-8'):
+            b = l.rstrip('\n').split('\t')
+            if len(b) == 3 and b[1] in out and out[b[1]][0] <= b[0]:
+                fixed[b[1]] = (out.pop(b[1])[1], b[2])
+    return out, fixed
 
 
 def write_list():
@@ -101,7 +108,7 @@ def main(a):
         print('no "shows" or "keys" line:', missing or 'none')
         return 1 if missing else 0
     test = '--test' in a
-    S, done = sessions(), played()
+    S, (done, fixed) = sessions(), played()
     left = [i for i, s in enumerate(S, 1) if any(e['title'] not in done for e in s)]
     nums = [x for x in a if x.isdigit()]
     if not nums and not left:
@@ -119,6 +126,8 @@ def main(a):
     bad = 0
     for k, e in todo:
         print('\n' + '-' * 78 + '\n%d of %d   %s\n\n  You should see: %s\n  Keys: %s' % (k, len(S[n - 1]), e['title'], e['shows'], e['keys']))
+        if e['title'] in fixed:
+            print('  AGAIN: you wrote: %s\n         Fixed: %s' % fixed[e['title']])
         for x in e['notes']:
             print('  Note: ' + x)
         again = False

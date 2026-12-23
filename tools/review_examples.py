@@ -5,7 +5,7 @@
 
 Every example runs twice, each in its own process, on the graphics card (tools/gpu.sh, as the owner's window does):
   sim   run_example_xt.run(): steady time, with keys and mouse (circling, a held click, arrows, W, Space)
-  play  run_example_xt.play(): the way the owner starts it (real frame time), hidden, 60 frames
+  play  run_example_xt.play(): the way the owner starts it (real frame time), hidden, 60 frames, a fake hand on the mouse
 Collected: script errors, errors a `try` swallowed, raylib's WARNING / ERROR lines, ms a frame, and the look by numbers:
   colours  how many different colours the frame has (1 = an empty window)
   moves    whether any frame differs from the first
@@ -111,7 +111,8 @@ def both(src, frames, out, env):
                                 dict(env, XTALK_PLAY_TEST='60'), 60)
     m = re.search(r'a frame: ([\d.]+) ms \(median\), ([\d.]+)', text)
     n = re.search(r': (\d+) frames in', text)
-    rec['play'] = {'code': code, 'seconds': s, 'frames': int(n[1]) if n else 0, 'ms': float(m[1]) if m else None, 'warnings': warn,
+    h = re.search(r'mouse: held (\d+) times, biggest movement read (\d+), biggest turn ([\d.]+)', text)
+    rec['play'] = {'held': int(h[1]) if h else None, 'moved': int(h[2]) if h else None, 'turn': float(h[3]) if h else None, 'code': code, 'seconds': s, 'frames': int(n[1]) if n else 0, 'ms': float(m[1]) if m else None, 'warnings': warn,
                    'errors': [l.strip()[:300] for l in text.splitlines() if 'script error:' in l or 'Traceback' in l][:5],
                    'caught': [l.strip()[:300] for l in text.splitlines() if 'caught by a try:' in l][:5]}
     return rec
@@ -132,6 +133,8 @@ def flags(r, known):
         f.append('sim error %s %s' % (r['code'], (r.get('errors') or [''])[0]))
     if p['code'] != 0 or p['errors'] or p['frames'] < 60:
         f.append('play %s, %d frames %s' % (p['code'], p['frames'], (p['errors'] or [''])[0]))
+    if p['held'] is None or p['moved'] > 12 or p['turn'] > 5:       # the fake hand goes 6,3 pixels a frame (1.2 degrees)
+        f.append('mouse: movement %s, turn %s degrees a frame' % (p['moved'], p['turn']))
     f += ['caught: ' + c for c in sorted(set(r.get('caught', []) + p['caught']))[:2]]
     if 'warning' not in known:
         f += sorted(set(r['warnings'] + p['warnings']))[:3]

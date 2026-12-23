@@ -25,7 +25,7 @@ Everything the script writes stays in run_files/examples_xt/<name>/.
 import argparse, glob, json, os, shutil, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
 BRIDGE = os.path.expanduser('~/projects/xt3D_Raylib_Livecode_Bridge')
 EXAMPLES = os.path.join(BRIDGE, 'examples_xt')
 OUT = os.path.join(ROOT, 'run_files', 'examples_xt')
@@ -300,7 +300,7 @@ def play(src):
         if rl.IsWindowReady():
             rl.SetWindowPosition(200, 32)
         return r
-    keep = dict(E)
+    keep, look, hand = dict(E), {}, None
     E['xt3d_initwindow'] = init_window
     if test:                                   # the hidden check of this mode is silent too, and stays hidden:
         hidden = rl.FLAG_WINDOW_HIDDEN         # every example clears that flag (128) right after InitWindow
@@ -317,9 +317,41 @@ def play(src):
             if k in E:
                 E[k] = strip_hidden(E[k])
         for k in ('xt3d_maximizewindow', 'xt3d_minimizewindow', 'xt3d_restorewindow', 'xt3d_togglefullscreen',
-                  'xt3d_toggleborderlesswindowed', 'xt3d_setwindowfocused', 'xt3d_disablecursor', 'xt3d_enablecursor'):
-            if k in E:                         # these would show the window or take the pointer
+                  'xt3d_toggleborderlesswindowed', 'xt3d_setwindowfocused'):
+            if k in E:                         # these would show the window
                 E[k] = lambda *a: ''
+        # a fake hand moves the mouse in the hidden window (never the real pointer), 6,3 pixels a frame, and what the
+        # example gets of it is watched: the biggest movement it reads, the biggest turn UpdateCamera makes (ISSUES 0089)
+        import math
+        from xtalk.xt3d import mouse as held
+        held.warp = lambda *a: None            # the real pointer stays where it is
+        look.update(delta=0.0, turn=0.0, hold=0)
+        real_delta, real_camera, real_hold, get = (E['xt3d_getmousedelta'], E['xt3d_updatecamera'], E['xt3d_disablecursor'],
+                                                   E['xt3d_cameraget'])
+
+        def delta(*a):
+            v = real_delta(*a)
+            look['delta'] = max([look['delta']] + [abs(float(x)) for x in v.split(',') if x])
+            return v
+
+        def aim(cam):
+            v = [float(x) for x in get(cam).split(',')[:6]]
+            d = [v[k + 3] - v[k] for k in range(3)]
+            n = math.sqrt(sum(x * x for x in d)) or 1
+            return [x / n for x in d]
+
+        def camera(*a):
+            if str(a[1]).strip() == '2':       # CAMERA_ORBITAL goes round by itself, by the clock: no mouse in it
+                return real_camera(*a)
+            b = aim(a[0])
+            v = real_camera(*a)
+            look['turn'] = max(look['turn'], math.degrees(math.acos(max(-1, min(1, sum(x * y for x, y in zip(b, aim(a[0]))))))))
+            return v
+
+        def hold(*a):
+            look['hold'] += 1
+            return real_hold(*a)
+        E['xt3d_getmousedelta'], E['xt3d_updatecamera'], E['xt3d_disablecursor'] = delta, camera, hold
         real_audio = E['xt3d_initaudiodevice']
 
         def silent_audio(*a):
@@ -337,6 +369,11 @@ def play(src):
                 started = True
             elif started or frames > 120:      # the example closed its window (or never opened one)
                 break
+            if test and started:
+                if hand is None:
+                    from fake_mouse import Hand
+                    hand = Hand(rl, xt3d.ffi)
+                hand.at(200 + 6 * (frames % 60), 100 + 3 * (frames % 60))
             rt.tick(16)
             ms.append((time.perf_counter() - t) * 1000)
             frames += 1
@@ -357,6 +394,8 @@ def play(src):
     ms.sort()
     if ms:
         print('  a frame: %.1f ms (median), %.1f ms (slowest tenth from)' % (ms[len(ms) // 2], ms[len(ms) * 9 // 10]))
+    if look:
+        print('  mouse: held %(hold)d times, biggest movement read %(delta).0f, biggest turn %(turn).1f degrees' % look)
     for e in rt.errors[:10]:
         print('  script error:', *e)
     for c in list(Interp.CATCH_LOG)[:5]:
