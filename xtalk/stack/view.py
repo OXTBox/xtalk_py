@@ -26,6 +26,7 @@ ALIASES = {'': 'segoe ui', 'lucida grande': 'segoe ui', 'helvetica': 'arial', 'g
            'courier': 'courier new', 'monaco': 'consolas', 'times': 'times new roman', 'menlo': 'consolas'}
 CODEPOINTS = list(range(32, 127)) + list(range(160, 384)) + list(range(0x2010, 0x2040)) + [0x20AC, 0x2122, 0x2190,
               0x2191, 0x2192, 0x2193, 0x2022, 0x2026]
+CODEPOINT_SET = frozenset(CODEPOINTS)
 NAMES = {k: v for k, v in COLOR_NAMES.items()}
 RUN_FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'run_files')
 WINDOWS_FILE = os.path.join(RUN_FILES, 'windows.json')     # per stack: scale, place, size (docs/WINDOW_RULES.md)
@@ -301,6 +302,7 @@ class View:
         except ImportError:
             pass
         self.fonts = {}
+        self.symbol_fonts = {}         # letter height -> (font, the signs in it): symbols()
         self.boxes = {}                # texture id -> font_box, the fonts other than Segoe UI
         self.pictures = {}             # id(image) -> (its Picture, the frame, the texture)
         self.textures = {}
@@ -734,8 +736,55 @@ class View:
         except ValueError:
             return 12
 
+    SYMBOL_FILES = ('seguisym.ttf', 'DejaVuSans.ttf')
+
+    def pieces(self, s):
+        """s cut into (piece, is it signs the usual letters do not hold: stars, blocks, chess men...)"""
+        out = []
+        for ch in s:
+            odd = ord(ch) > 383 and ord(ch) not in CODEPOINT_SET
+            if out and out[-1][1] == odd:
+                out[-1][0].append(ch)
+            else:
+                out.append(([ch], odd))
+        return [(''.join(p), odd) for p, odd in out]
+
+    def symbols(self, s, size):
+        """the font for signs Arial and the others lack, as Windows takes them from Segoe UI Symbol (Comfy Games' stars,
+        ISSUES 0086): made with the signs seen so far, made again when a new one comes. None: no such font here"""
+        made = int(math.ceil(size * 2 * max(1.0, self.scale / 1.5)))
+        f, have = self.symbol_fonts.get(made, (None, frozenset()))
+        if not set(s) <= have:
+            path = next((os.path.join(d, n) for n in self.SYMBOL_FILES for d in FONT_DIRS if os.path.exists(os.path.join(d, n))), None)
+            if path is None:
+                return None
+            if f is not None:
+                rl.rl_draw_render_batch_active()       # what was drawn with the old set goes out first
+                rl.unload_font(f)
+            have = have | set(s)
+            cps = [63] + sorted(ord(c) for c in have)
+            rl.set_trace_log_level(rl.LOG_ERROR)
+            f = rl.load_font_ex(path, made, rl.ffi.cast('int *', rl.ffi.new('int[]', cps)), len(cps))
+            rl.set_trace_log_level(rl.LOG_WARNING)
+            rl.set_texture_filter(f.texture, rl.TEXTURE_FILTER_BILINEAR)
+            self.symbol_fonts[made] = (f, have)
+        return f
+
     def text(self, o, s, x, y, col, size=None, st=None):
         size = (st[2] if st and st[2] else None) or size or self.size(o)
+        if not s.isascii() and any(odd for _, odd in self.pieces(s)):
+            for p, odd in self.pieces(s):
+                f = self.symbols(p, size) if odd else None
+                if f is not None:
+                    rl.draw_text_ex(f, p, rl.Vector2(x, y), size * 4 / 3, 0, col)
+                    x += rl.measure_text_ex(f, p, size * 4 / 3, 0).x
+                else:
+                    self.plain_text(o, p, x, y, col, size, st)
+                    x += self.plain_measure(o, p, size, st)
+            return
+        self.plain_text(o, s, x, y, col, size, st)
+
+    def plain_text(self, o, s, x, y, col, size, st):
         f = self.font(o, size, st, self.scale)
         fm = self.font(o, size, st)
         px = size * 4 / 3
@@ -759,6 +808,15 @@ class View:
 
     def measure(self, o, s, size=None, st=None):
         size = (st[2] if st and st[2] else None) or size or self.size(o)
+        if not s.isascii() and any(odd for _, odd in self.pieces(s)):
+            w = 0
+            for p, odd in self.pieces(s):
+                f = self.symbols(p, size) if odd else None
+                w += rl.measure_text_ex(f, p, size * 4 / 3, 0).x if f is not None else self.plain_measure(o, p, size, st)
+            return w
+        return self.plain_measure(o, s, size, st)
+
+    def plain_measure(self, o, s, size, st):
         f = self.font(o, size, st)
         return rl.measure_text_ex(f, s, size * (self.boxes[f.texture.id][1] if f.texture.id in self.boxes else 4 / 3), 0).x
 
@@ -973,7 +1031,35 @@ class View:
             self.text(o, s, rc.x + (rc.width - self.measure(o, s)) / 2, rc.y + (rc.height - self.size(o) * 4 / 3) / 2,
                       colour(self.inherit(o, 'foregroundColor'), rl.BLACK))
 
+    def draw_tabs(self, o):
+        """a tabbed button: a frame under a strip of tabs, the picked one lit and open to the frame"""
+        rc = self.rect(o)
+        fg = colour(self.inherit(o, 'foregroundColor'), rl.BLACK)
+        line = colour(self.inherit(o, 'borderColor'), rl.Color(173, 173, 173, 255))
+        light = lambda c: c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+        if light(fg) < 100 and light(colour(self.inherit(o.card, 'backgroundColor'), rl.WHITE)) < 100:
+            fg = rl.Color(235, 235, 235, 255)     # black words on a dark card: Windows gives its tabs a light face of their own
+        boxes, h = self.rt.tab_boxes(o)
+        try:
+            at = int(float(self.prop(o, 'menuhistory') or 1))
+        except ValueError:
+            at = 1
+        dx = rc.x - o.rect[0]
+        body = rl.Rectangle(rc.x, rc.y + h, rc.width, rc.height - h)
+        if self.on(o, 'opaque') and self.own_back(o):
+            rl.draw_rectangle_rec(body, colour(self.own_back(o), rl.BLANK))
+        rl.draw_rectangle_lines_ex(body, 1, line)
+        for i, (s, a, b) in enumerate(boxes, 1):
+            r = rl.Rectangle(a + dx, rc.y, b - a + 1, h + 1)
+            if i == at:
+                rl.draw_rectangle_rec(r, rl.fade(colour(self.inherit(o, 'hiliteColor'), rl.Color(0, 120, 215, 255)), 0.55))
+            rl.draw_rectangle_lines_ex(r, 1, line)
+            self.text(o, s, r.x + 8, rc.y + 4, fg if i == at else rl.fade(fg, 0.75))
+
     def draw_button(self, o):
+        if self.rt.is_tabs(o):
+            self.draw_tabs(o)
+            return
         style = self.prop(o, 'style') or 'standard'
         rc = self.rect(o)
         lit = self.on(o, 'hilited') or (self.down_on is o and rl.is_mouse_button_down(0))

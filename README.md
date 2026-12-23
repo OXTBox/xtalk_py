@@ -6,6 +6,21 @@ LiveCode stacks, drawn with raylib + Dear ImGui. Working name.
 Status: early, but it runs: the Vibecode3D games, the raylib examples and several of our own apps play in its window
 (`docs/GAMES_SURVEY.md` has the games one by one). Needs Python 3 and the packages in `requirements.txt`.
 
+## Our own apps in the Python window
+
+`tools/open_app.sh NAME` opens one, made from today's stack: `library` (Vibecode3D Library), `menu_maker` (Menu Screen Maker),
+`project_map`, `priority_tube`, `comfy_games`, `bit_editor`. `tests/test_own_apps.py` opens all six hidden, presses their main buttons
+and compares every control with the real xTalk engine after each step (23 Dec 2026: the same, 69 steps).
+
+What is missing or different there:
+- **Saving a stack.** Python can not write a stack file, so `save stack` leaves the file as it is and says "can't open stack file" in
+  `the result`. What the apps keep as text (menus, maps, ratings, the Tube's order) is saved as always.
+- **Speed:** BitEditor needs about 5 seconds to open (well under a second in the xTalk engines): Python copies its map each time it is handed over.
+- **Groups** do not fit themselves again round their controls when one moves (BitEditor: a frame one pixel off).
+- **Tabs** (Menu Screen Maker) are drawn in our own way, not as Windows draws them.
+- **Fonts:** the font list is that of the computer it runs on; text may break a line elsewhere.
+- Not tried by a test: choosing colours and files in the system's own dialogs, "Make a new one" and "Open in ComfyUI" in Comfy Games.
+
 Not in the Python window: the **sound editor** (LIB_AUDIO's SOUND EDIT). It makes its sounds with LIB_SFX, a small Windows
 extension that only the xTalk engines can load. Use the editor there; the sounds it saves are ordinary sound files.
 

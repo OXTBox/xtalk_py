@@ -370,6 +370,56 @@ function t
    put "," & (the long id of card 1 of stack "LidSO" ends with " of " & tA) after tR
    return tR
 end t''', 'true,true,true,stack "LidSO",LidSO,true'),
+    ('group / ungroup / save, both engines the same (measured 23 Dec, tg-09, ISSUES 0086)', '''
+function t
+   local tR, tG, tErr
+   create stack "GrpT"
+   set the defaultStack to "GrpT"
+   set the rect of stack "GrpT" to 100,100,700,600
+   create button "A"
+   set the rect of button "A" to 10,10,60,40
+   create field "B"
+   set the rect of field "B" to 100,50,200,90
+   create graphic "C"
+   set the rect of graphic "C" to 20,200,80,260
+   create button "D"
+   set the rect of button "D" to 300,10,360,40
+   create button "E"
+   set the rect of button "E" to 5,5,20,20
+   do "group" && "button" && quote & "D" & quote && "and" && "button" && quote & "A" & quote && "and graphic" && quote & "C" & quote
+   put the owner of button "A" into tG
+   set the name of tG to "G1"
+   put lst() into tR
+   group group "G1" and field "B"
+   put it into tG
+   set the name of tG to "G2"
+   put lst() & the rect of group "G2" && the margins of group "G2" & cr after tR
+   group button "E"
+   put lst() after tR
+   try
+      group button "A" and button "E"
+   catch tErr
+      put "refused " after tR
+   end try
+   ungroup group "G2"
+   put lst() after tR
+   save stack "GrpT"
+   put the result after tR
+   delete stack "GrpT"
+   return tR
+end t
+function lst
+   local i, tL
+   repeat with i = 1 to the number of controls of this card
+      put char 1 to 2 of the short name of control i & "/" & char 1 of the owner of control i && the rect of control i & ";" after tL
+   end repeat
+   return tL & cr
+end lst''', """B/c 100,50,200,90;E/c 5,5,20,20;G1/c 6,6,364,264;D/g 300,10,360,40;A/g 10,10,60,40;C/g 20,200,80,260;
+E/c 5,5,20,20;G2/c 2,2,368,268;G1/g 6,6,364,264;D/g 300,10,360,40;A/g 10,10,60,40;C/g 20,200,80,260;B/g 100,50,200,90;
+2,2,368,268 4
+gr/c 1,1,24,24;E/g 5,5,20,20;G2/c 2,2,368,268;G1/g 6,6,364,264;D/g 300,10,360,40;A/g 10,10,60,40;C/g 20,200,80,260;B/g 100,50,200,90;
+refused gr/c 1,1,24,24;E/g 5,5,20,20;G1/c 6,6,364,264;D/g 300,10,360,40;A/g 10,10,60,40;C/g 20,200,80,260;B/c 100,50,200,90;
+stack does not have a filename"""),
 ]
 
 

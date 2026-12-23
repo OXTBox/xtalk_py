@@ -434,6 +434,22 @@ class Parser:
             group = self.p_un()
         return ('create', typ, invisible, name, group)
 
+    def st_group(self):
+        """group <object> and <object>...: the `and` joins the objects here (a comma is refused, measured 23 Dec)"""
+        parts = []
+        if self.peek()[0] not in ('nl', 'eof') and not self.is_word('else'):
+            parts.append(('e', self.p_un()))
+            while self.accept_word('and'):
+                parts.append(('e', self.p_un()))
+        return ('cmd', 'group', parts)
+
+    def st_save(self):
+        """save <stack> [as <path>]"""
+        parts = [('e', self.p_un())]
+        if self.accept_word('as'):
+            parts += [('w', 'as'), ('e', self.expr())]
+        return ('cmd', 'save', parts)
+
     def st_convert(self):
         """convert tD to dateItems / to short date and long time: the format stays words"""
         target = self.expr()

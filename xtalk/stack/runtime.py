@@ -928,6 +928,11 @@ class StackRuntime:
                 and self.host.obj_prop(o, 'disabled') != 'true':
             l, t, r, b = o.rect                  # a menu button opens its list under itself
             self.show_menu(o, l, b)
+        elif button == 1 and self.is_tabs(o) and self.host.obj_prop(o, 'disabled') != 'true':
+            boxes, h = self.tab_boxes(o)
+            n = next((i for i, (_, a, b) in enumerate(boxes, 1) if a <= x < b), 0) if y < o.rect[1] + h else 0
+            if n:
+                self.host.set_history(o, n)      # the tab comes forward; menuPick when it was another one
         return o
 
     def mouse_up(self, x, y, button=1, down_on=None):
@@ -1301,6 +1306,23 @@ class StackRuntime:
             o.props['label'] = pick
             self.changed = True
         self.message(o, 'menuPick', [pick])
+
+    def is_tabs(self, o):
+        return o.type == 'button' and self.host.obj_prop(o, 'style') == 'menu' and self.host.obj_prop(o, 'menumode') == 'tabbed'
+
+    def tab_boxes(self, o):
+        """the tabs of a tabbed button: ([(words, left, right)], the height of their strip). Our own measure: the words
+        with 8 pixels at either side, a line of text and 8 high (Windows draws its tabs about so; not measured)"""
+        try:
+            size = float(self.inherit(o, 'textSize') or 12)
+        except ValueError:
+            size = 12
+        x, out = o.rect[0] + 2, []
+        for s in (o.text or '').split('\n'):
+            w = int(self.measure(o, s)) + 16
+            out.append((s, x, x + w))
+            x += w
+        return out, int(size * 4 / 3) + 8
 
     def grab(self, o):
         """`grab o` (LiveCode Dictionary): only while the button is down and the mouse is inside o;
