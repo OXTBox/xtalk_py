@@ -260,7 +260,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     load = [('script', obj, err) for obj, err in getattr(rt, 'load_errors', [])]
     res = {'name': name, 'frames': state['frame'] + 1, 'errors': load + list(rt.errors),
            'caught': list(Interp.CATCH_LOG), 'saved': state['saved'], 'size': state['size'],
-           'ms_median': ms[len(ms) // 2] if ms else 0, 'seconds': total}
+           'all_ms': state['ms'], 'ms_median': ms[len(ms) // 2] if ms else 0, 'seconds': total}
     if not quiet:
         print('%s: %d frames, window %s, %.1f ms a frame (median), %d script errors' % (
             name, res['frames'], 'x'.join(map(str, res['size'] or ('none',))), res['ms_median'], len(res['errors'])))
@@ -300,8 +300,26 @@ def play(src):
         if rl.IsWindowReady():
             rl.SetWindowPosition(200, 32)
         return r
+    keep = dict(E)
     E['xt3d_initwindow'] = init_window
-    if test:                                   # the hidden check of this mode is silent too
+    if test:                                   # the hidden check of this mode is silent too, and stays hidden:
+        hidden = rl.FLAG_WINDOW_HIDDEN         # every example clears that flag (128) right after InitWindow
+
+        def strip_hidden(fn):
+            def f(*a):
+                try:
+                    flags = int(float(a[0])) & ~hidden
+                except (ValueError, IndexError):
+                    return ''
+                return fn(str(flags)) if flags else ''
+            return f
+        for k in ('xt3d_clearwindowstate', 'xt3d_setwindowstate'):
+            if k in E:
+                E[k] = strip_hidden(E[k])
+        for k in ('xt3d_maximizewindow', 'xt3d_minimizewindow', 'xt3d_restorewindow', 'xt3d_togglefullscreen',
+                  'xt3d_toggleborderlesswindowed', 'xt3d_setwindowfocused', 'xt3d_disablecursor', 'xt3d_enablecursor'):
+            if k in E:                         # these would show the window or take the pointer
+                E[k] = lambda *a: ''
         real_audio = E['xt3d_initaudiodevice']
 
         def silent_audio(*a):
@@ -310,7 +328,7 @@ def play(src):
             return r
         E['xt3d_initaudiodevice'] = silent_audio
         E['xt3d_setmastervolume'] = lambda *a: ''
-    started, frames, t0 = False, 0, time.perf_counter()
+    started, frames, t0, ms = False, 0, time.perf_counter(), []
     try:
         rt.open()
         while True:
@@ -320,6 +338,7 @@ def play(src):
             elif started or frames > 120:      # the example closed its window (or never opened one)
                 break
             rt.tick(16)
+            ms.append((time.perf_counter() - t) * 1000)
             frames += 1
             if test and frames == test:            # as if the close box was clicked
                 rt.send_text(rt.harvest.main, 'xtExStop')
@@ -327,14 +346,21 @@ def play(src):
                 break
             time.sleep(max(0.0, 0.016 - (time.perf_counter() - t)))
     finally:
+        E.clear()
+        E.update(keep)
         E['xt3d_initwindow'] = real_init
         if rl.IsWindowReady():
             rl.CloseWindow()
     dt = time.perf_counter() - t0
     print('%s: %d frames in %.0f s (%.0f a second), %d script errors' % (name, frames, dt, frames / dt if dt else 0,
                                                                           len(rt.errors)))
+    ms.sort()
+    if ms:
+        print('  a frame: %.1f ms (median), %.1f ms (slowest tenth from)' % (ms[len(ms) // 2], ms[len(ms) * 9 // 10]))
     for e in rt.errors[:10]:
         print('  script error:', *e)
+    for c in list(Interp.CATCH_LOG)[:5]:
+        print('  caught by a try:', str(c)[:300])
     return 1 if rt.errors else 0
 
 
