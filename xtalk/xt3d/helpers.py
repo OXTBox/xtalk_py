@@ -8,11 +8,12 @@ tests/test_xt3d.py checks them against the real bridge. Not the same yet:
   imageData is; step 4 (where the 3D view draws) will likely draw the texture straight instead.
 """
 import os, re, struct
+from . import generated, mouse
 from . import rl, ffi, ready, CLOSED, numstr, I, F, B, C, S, P, PW, R, W, MX, XtError   # noqa: F401
 from .tables import TABLES, T_Image, T_Texture, T_RenderTexture, T_Font, T_Mesh, T_Shader, T_Material, T_Model, \
     T_ModelAnimation, T_Camera3D, T_Camera2D, T_Music
 
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 G9 = '%.9g'
 
 
@@ -38,6 +39,7 @@ def xt3d_CloseWindow(*a):
         CLOSED[0] = True
         return ''
     rl.CloseWindow()
+    mouse.reset()
     return ''
 
 
@@ -2224,6 +2226,59 @@ def xt3d_rlBindShaderBuffer(*a):
     if f:
         f['glBindBufferBase'](0x90D2, I(a[1]) & 0xFFFFFFFF, I(a[0]) & 0xFFFFFFFF)
     return ''
+
+
+# ---- the mouse held by the window (mouse.py, ISSUES 0089). A stack's own window (View) has its own soft grab.
+def _ours():
+    return not mouse.PURE and HOST['view'] is None
+
+
+def xt3d_DisableCursor(*a):
+    if ready():
+        mouse.hold() if _ours() else rl.DisableCursor()
+    return ''
+
+
+def xt3d_EnableCursor(*a):
+    if ready():
+        mouse.let_go() if _ours() else rl.EnableCursor()
+    return ''
+
+
+def xt3d_EndDrawing(*a):
+    if ready():
+        rl.EndDrawing()
+        if _ours():
+            mouse.polled()
+    return ''
+
+
+def xt3d_PollInputEvents(*a):
+    if ready():
+        rl.PollInputEvents()
+        if _ours():
+            mouse.polled()
+    return ''
+
+
+def xt3d_UpdateCamera(*a):
+    if not _ours():
+        return generated.xt3d_UpdateCamera(*a)
+    with mouse.steady():
+        return generated.xt3d_UpdateCamera(*a)
+
+
+def xt3d_SetTraceLogLevel(*a):
+    r = generated.xt3d_SetTraceLogLevel(*a)
+    mouse.LEVEL[0] = I(a[0])
+    return r
+
+
+def xt3d_GetMouseDelta(*a):
+    if not _ours():
+        return generated.xt3d_GetMouseDelta(*a)
+    with mouse.steady():
+        return generated.xt3d_GetMouseDelta(*a)
 
 
 FUNCS = {k.lower(): v for k, v in list(globals().items()) if k.startswith('xt3d_') and callable(v)}

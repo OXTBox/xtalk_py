@@ -25,9 +25,11 @@ Everything the script writes stays in run_files/examples_xt/<name>/.
 import argparse, glob, json, os, shutil, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'packages')]     # packages: tools/windows_copy.py
 BRIDGE = os.path.expanduser('~/projects/xt3D_Raylib_Livecode_Bridge')
 EXAMPLES = os.path.join(BRIDGE, 'examples_xt')
+if os.path.isdir(os.path.join(ROOT, 'examples_xt')):      # a copy on its own (tools/windows_copy.py): its examples are inside it
+    EXAMPLES = os.path.join(ROOT, 'examples_xt')
 OUT = os.path.join(ROOT, 'run_files', 'examples_xt')
 KEYNAMES = {'space': 32, 'enter': 257, 'escape': 256, 'right': 262, 'left': 263, 'down': 264, 'up': 265,
             'tab': 258, 'backspace': 259, 'shift': 340, 'control': 341}
@@ -88,7 +90,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     make_harvest(src, folder)
     Interp.CATCH_LOG = []
     rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
-    rt.harvest.main.filename = src             # its own place: xtExResource finds resources/ beside it (reads only)
+    rt.harvest.main.filename = src.replace(os.sep, '/')             # its own place: xtExResource finds resources/ beside it (reads only)
     rt.log_clicks = []
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''          # the example's answer dialogs (no extension...) say nothing here
@@ -260,7 +262,7 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     load = [('script', obj, err) for obj, err in getattr(rt, 'load_errors', [])]
     res = {'name': name, 'frames': state['frame'] + 1, 'errors': load + list(rt.errors),
            'caught': list(Interp.CATCH_LOG), 'saved': state['saved'], 'size': state['size'],
-           'ms_median': ms[len(ms) // 2] if ms else 0, 'seconds': total}
+           'all_ms': state['ms'], 'ms_median': ms[len(ms) // 2] if ms else 0, 'seconds': total}
     if not quiet:
         print('%s: %d frames, window %s, %.1f ms a frame (median), %d script errors' % (
             name, res['frames'], 'x'.join(map(str, res['size'] or ('none',))), res['ms_median'], len(res['errors'])))
@@ -286,7 +288,7 @@ def play(src):
     make_harvest(src, folder)
     Interp.CATCH_LOG = []
     rt = StackRuntime(folder, files_dir=os.path.join(folder, 'files'))
-    rt.harvest.main.filename = src             # resources/ beside the example
+    rt.harvest.main.filename = src.replace(os.sep, '/')             # resources/ beside the example
     rt.log_clicks = []
     rt.start_programs = False
     rt.on_dialog = lambda *a, **k: ''
@@ -300,8 +302,58 @@ def play(src):
         if rl.IsWindowReady():
             rl.SetWindowPosition(200, 32)
         return r
+    keep, look, hand = dict(E), {}, None
     E['xt3d_initwindow'] = init_window
-    if test:                                   # the hidden check of this mode is silent too
+    if test:                                   # the hidden check of this mode is silent too, and stays hidden:
+        hidden = rl.FLAG_WINDOW_HIDDEN         # every example clears that flag (128) right after InitWindow
+
+        def strip_hidden(fn):
+            def f(*a):
+                try:
+                    flags = int(float(a[0])) & ~hidden
+                except (ValueError, IndexError):
+                    return ''
+                return fn(str(flags)) if flags else ''
+            return f
+        for k in ('xt3d_clearwindowstate', 'xt3d_setwindowstate'):
+            if k in E:
+                E[k] = strip_hidden(E[k])
+        for k in ('xt3d_maximizewindow', 'xt3d_minimizewindow', 'xt3d_restorewindow', 'xt3d_togglefullscreen',
+                  'xt3d_toggleborderlesswindowed', 'xt3d_setwindowfocused'):
+            if k in E:                         # these would show the window
+                E[k] = lambda *a: ''
+        # a fake hand moves the mouse in the hidden window (never the real pointer), 6,3 pixels a frame, and what the
+        # example gets of it is watched: the biggest movement it reads, the biggest turn UpdateCamera makes (ISSUES 0089)
+        import math
+        from xtalk.xt3d import mouse as held
+        held.warp = lambda *a: None            # the real pointer stays where it is
+        look.update(delta=0.0, turn=0.0, hold=0)
+        real_delta, real_camera, real_hold, get = (E['xt3d_getmousedelta'], E['xt3d_updatecamera'], E['xt3d_disablecursor'],
+                                                   E['xt3d_cameraget'])
+
+        def delta(*a):
+            v = real_delta(*a)
+            look['delta'] = max([look['delta']] + [abs(float(x)) for x in v.split(',') if x])
+            return v
+
+        def aim(cam):
+            v = [float(x) for x in get(cam).split(',')[:6]]
+            d = [v[k + 3] - v[k] for k in range(3)]
+            n = math.sqrt(sum(x * x for x in d)) or 1
+            return [x / n for x in d]
+
+        def camera(*a):
+            if str(a[1]).strip() == '2':       # CAMERA_ORBITAL goes round by itself, by the clock: no mouse in it
+                return real_camera(*a)
+            b = aim(a[0])
+            v = real_camera(*a)
+            look['turn'] = max(look['turn'], math.degrees(math.acos(max(-1, min(1, sum(x * y for x, y in zip(b, aim(a[0]))))))))
+            return v
+
+        def hold(*a):
+            look['hold'] += 1
+            return real_hold(*a)
+        E['xt3d_getmousedelta'], E['xt3d_updatecamera'], E['xt3d_disablecursor'] = delta, camera, hold
         real_audio = E['xt3d_initaudiodevice']
 
         def silent_audio(*a):
@@ -310,7 +362,7 @@ def play(src):
             return r
         E['xt3d_initaudiodevice'] = silent_audio
         E['xt3d_setmastervolume'] = lambda *a: ''
-    started, frames, t0 = False, 0, time.perf_counter()
+    started, frames, t0, ms = False, 0, time.perf_counter(), []
     try:
         rt.open()
         while True:
@@ -319,7 +371,13 @@ def play(src):
                 started = True
             elif started or frames > 120:      # the example closed its window (or never opened one)
                 break
+            if test and started:
+                if hand is None:
+                    from fake_mouse import Hand
+                    hand = Hand(rl, xt3d.ffi)
+                hand.at(200 + 6 * (frames % 60), 100 + 3 * (frames % 60))
             rt.tick(16)
+            ms.append((time.perf_counter() - t) * 1000)
             frames += 1
             if test and frames == test:            # as if the close box was clicked
                 rt.send_text(rt.harvest.main, 'xtExStop')
@@ -327,14 +385,23 @@ def play(src):
                 break
             time.sleep(max(0.0, 0.016 - (time.perf_counter() - t)))
     finally:
+        E.clear()
+        E.update(keep)
         E['xt3d_initwindow'] = real_init
         if rl.IsWindowReady():
             rl.CloseWindow()
     dt = time.perf_counter() - t0
     print('%s: %d frames in %.0f s (%.0f a second), %d script errors' % (name, frames, dt, frames / dt if dt else 0,
                                                                           len(rt.errors)))
+    ms.sort()
+    if ms:
+        print('  a frame: %.1f ms (median), %.1f ms (slowest tenth from)' % (ms[len(ms) // 2], ms[len(ms) * 9 // 10]))
+    if look:
+        print('  mouse: held %(hold)d times, biggest movement read %(delta).0f, biggest turn %(turn).1f degrees' % look)
     for e in rt.errors[:10]:
         print('  script error:', *e)
+    for c in list(Interp.CATCH_LOG)[:5]:
+        print('  caught by a try:', str(c)[:300])
     return 1 if rt.errors else 0
 
 

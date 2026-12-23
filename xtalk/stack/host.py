@@ -1811,9 +1811,14 @@ class StackHost(Host):
 
     def sandboxed(self, p):
         home = os.path.abspath(getattr(self, 'sandbox_root', None) or self.folders.get('home', 'run_files'))
-        full = os.path.abspath(p) if not re.match(r'^[A-Za-z]:/|^[a-z]+:', p) else None
-        if full is not None and (full == home or full.startswith(home + os.sep)):
-            return full
+        # under Linux V:/x is no path of this machine; under Windows it is one, and may well be the sandbox itself
+        # (the recorded GIF went to elsewhere/V_/..., not where the example said: 22 Dec)
+        drive = re.match(r'^[A-Za-z]:[/\\]', p)
+        full = os.path.abspath(p) if (os.name == 'nt' if drive else not re.match(r'^[a-z]+:', p)) else None
+        if full is not None:
+            at, root = os.path.normcase(full), os.path.normcase(home)
+            if at == root or at.startswith(root + os.sep):
+                return full
         safe = re.sub(r'[^A-Za-z0-9._/-]', '_', p.lstrip('/'))
         safe = '/'.join(x for x in safe.split('/') if x not in ('', '.', '..'))
         return os.path.join(home, 'elsewhere', safe or 'unnamed')
