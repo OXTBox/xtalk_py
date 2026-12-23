@@ -370,6 +370,40 @@ function t
    put "," & (the long id of card 1 of stack "LidSO" ends with " of " & tA) after tR
    return tR
 end t''', 'true,true,true,stack "LidSO",LidSO,true'),
+    ('set the menuHistory: menuPick new, old at once; none when locked; new text = line 1 (measured 23 Dec, tg-09)', '''
+global gP
+function t
+   local tR, tM
+   create stack "MhT"
+   set the defaultStack to "MhT"
+   repeat for each item tM in "tabbed,option,pulldown,combobox,popup"
+      create button tM
+      set the style of button tM to "menu"
+      set the menuMode of button tM to tM
+      set the text of button tM to "Game" & cr & "Menu" & cr & "Script"
+      set the script of button tM to "on menuPick a, b" & cr & "global gP" & cr & "put a & comma & b & slash after gP" & cr & "end menuPick"
+      put empty into gP
+      set the menuHistory of button tM to 3
+      put tM && gP after tR
+      put empty into gP
+      lock messages
+      set the menuHistory of button tM to 2
+      unlock messages
+      put "|" & gP & the menuHistory of button tM after tR
+      set the menuHistory of button tM to 9
+      put "|" & gP & the menuHistory of button tM after tR
+      put empty into gP
+      set the menuHistory of button tM to 3
+      set the text of button tM to "A" & cr & "B"
+      put "|" & gP & the menuHistory of button tM & cr after tR
+   end repeat
+   return tR
+end t''', '''tabbed Script,Game/|2|Script,Menu/3|1
+option Script,Game/|2|Script,Menu/3|1
+pulldown Script,/|2|Script,/3|1
+combobox Script,Game/|2|Script,Menu/3|1
+popup Script,/|2|Script,/3|1
+'''),
     ('group / ungroup / save, both engines the same (measured 23 Dec, tg-09, ISSUES 0086)', '''
 function t
    local tR, tG, tErr

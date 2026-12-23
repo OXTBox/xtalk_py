@@ -56,6 +56,14 @@ def maker():
         ck('Maker: %s opens its menu' % button, len(s.rt.menus) > k and len(s.rt.menus[-1][1]) > 1)
         if field:
             ck('Maker: %s takes the pick' % button, pick in ev(s, 'the label of button "%s" of card "Maker"%s' % (field, S)))
+    s.step('run create button "HandPick"')
+    s.step('run global gHP;;set the style of button "HandPick" to "menu";;set the menuMode of button "HandPick" to "option";;'
+           'set the text of button "HandPick" to "One" & cr & "Two";;set the script of button "HandPick" to "on menuPick a, b" & cr & '
+           '"global gHP" & cr & "put a & comma & b & slash after gHP" & cr & "end menuPick"')
+    s.rt.menu_choices = ['Two']
+    s.step('click button "HandPick"')
+    ck('a pick from an option menu: one menuPick, new and old', ev(s, 'gHP'), 'Two,One/')
+    s.step('run delete button "HandPick"')
     ck('Maker: File > About shows the About card', ev(s, 'the short name of this card' + S), 'About')
     clean(s, 'Maker')
 

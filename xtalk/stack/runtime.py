@@ -1287,7 +1287,8 @@ class StackRuntime:
 
     def show_menu(self, o, x, y):
         """show o's menu (Dictionary, popup: the handler pauses while it is shown); a pick sets the
-        menuHistory (an option menu shows it as its label) and sends menuPick to the button.
+        menuHistory (an option menu shows it as its label) and sends menuPick to the button, once; an option menu and a
+        combobox get the old line too, as when a script sets the menuHistory (measured there, 23 Dec: a hand's pick can not be).
         Order of menuPick against the rest of the handler: not measured."""
         items = self.menu_items(o.text)
         self.menus.append((o.name, [i[0] for i in items]))
@@ -1299,13 +1300,21 @@ class StackRuntime:
             pick = self.menu_choices.pop(0) if self.menu_choices else None
         if pick is None:
             return
+        old = ()
+        if self.host.obj_prop(o, 'menumode') in ('option', 'combobox'):
+            lines = (o.text or '').split('\n')
+            try:
+                at = int(float(self.host.obj_prop(o, 'menuhistory') or 1))
+            except ValueError:
+                at = 1
+            old = (lines[at - 1] if 0 < at <= len(lines) else '',)
         n = next((k + 1 for k, i in enumerate(i for i in items if not i[3]) if i[1] == pick.split('|')[0]), 0)
         if n:
             o.props['menuHistory'] = str(n)
         if self.host.obj_prop(o, 'menumode') in ('option', 'combobox'):
             o.props['label'] = pick
             self.changed = True
-        self.message(o, 'menuPick', [pick])
+        self.message(o, 'menuPick', [pick, *old])
 
     def is_tabs(self, o):
         return o.type == 'button' and self.host.obj_prop(o, 'style') == 'menu' and self.host.obj_prop(o, 'menumode') == 'tabbed'

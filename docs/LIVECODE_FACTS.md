@@ -796,3 +796,4 @@ look 32, 23, 32. An opaque or menu button does take the stack's.
   and combobox; empty for pulldown and popup), none while messages are locked, none when it stays the same.
 - `the enabled` = not the disabled, to read and to set.
 - `the mouseLoc` without a screen: the screen's 0,0 counted from the window's corner (window at -10,89: 10,-89).
+- `set the text` of a menu button (every menuMode): the menuHistory is 1 again, no menuPick.

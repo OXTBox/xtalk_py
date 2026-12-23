@@ -1069,7 +1069,12 @@ class StackHost(Host):
             if o.type == 'graphic':
                 self._set_prop(desc, 'opaque' if p == 'filled' else 'filled', value)
         if desc and key is None and p in ('text', 'menuhistory'):
-            o = self.resolve(desc)             # an option menu shows its chosen line as its label (measured 27 Nov:
+            o = self.resolve(desc)
+            if p == 'text' and o.type == 'button' and str(self.obj_prop(o, 'style')).lower() == 'menu':
+                for k in list(o.props.keys_for('menuhistory')):    # new lines: the first is the picked one, in every kind
+                    del o.props[k]                                 # of menu, and no menuPick (measured 23 Dec)
+                o.props['menuHistory'] = '1'
+            # an option menu shows its chosen line as its label (measured 27 Nov:
             if o.type == 'button' and str(self.obj_prop(o, 'menumode')).lower() == 'option':   # set the text =
                 lines = (o.text or '').split('\n')    # line 1 and menuHistory 1; set the menuHistory to 2 = line 2)
                 if p == 'text':
