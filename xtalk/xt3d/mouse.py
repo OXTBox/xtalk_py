@@ -25,7 +25,7 @@ OBEYS = [None]                      # does the pointer go where it is asked? lea
 
 
 def reset():
-    M.update(on=False, v=(0, 0), last=None, wait=None, silent=0, still=None, seen=False)
+    M.update(on=False, v=(0, 0), last=None, wait=None, silent=0, still=None, at=(0, 0))
 
 
 reset()
@@ -55,7 +55,7 @@ def hold():
     if not SOFT:
         prev = _read()[1]
         rl.DisableCursor()
-        M['still'] = prev
+        M.update(still=prev, at=_read()[0])
         return
     M['still'] = _read()[1]         # no movement until the next frame's reading
     M.update(on=True, v=_middle(), last=None, wait=None, silent=0)
@@ -67,7 +67,7 @@ def let_go():
     if not SOFT:
         prev = _read()[1]
         rl.EnableCursor()
-        M['still'] = prev
+        M.update(still=prev, at=_read()[0])
         return
     if M['on']:
         M['still'] = _read()[1]
@@ -81,14 +81,13 @@ def polled():
     M['still'] = None
     cur, prev = _read()
     if not M['on']:
-        if not M['seen'] and cur != (0, 0):          # the pointer comes in for the first time: raylib counts it from 0,0
-            M['seen'] = True
-            M['still'] = cur
+        if M['at'] and cur != M['at']:     # the first report: raylib counts it from 0,0 or the middle, but it is only where the pointer is
+            M.update(at=None, still=cur)     # (another window had the focus: the camera swung to the button clicked there. Owner, 22 Dec)
         return
     dx = dy = 0
     w, h = rl.GetScreenWidth(), rl.GetScreenHeight()
     if cur != M['v']:                                # the real pointer moved: cur is where it is now
-        M['seen'] = True
+        M['at'] = None
         a = M['last']
         if M['wait']:                                # asked back to the middle: did it go?
             c = _middle()

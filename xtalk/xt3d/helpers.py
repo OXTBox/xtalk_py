@@ -13,7 +13,7 @@ from . import rl, ffi, ready, CLOSED, numstr, I, F, B, C, S, P, PW, R, W, MX, Xt
 from .tables import TABLES, T_Image, T_Texture, T_RenderTexture, T_Font, T_Mesh, T_Shader, T_Material, T_Model, \
     T_ModelAnimation, T_Camera3D, T_Camera2D, T_Music
 
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 G9 = '%.9g'
 
 
