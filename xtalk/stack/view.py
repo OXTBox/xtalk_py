@@ -8,7 +8,7 @@ a plain button); fields (plain text, scroll, list hilite); scrollbars (track + t
 harvest's assets. Styled text (htmlText runs: face, size, bold/italic, underline, strikeout, colours) and word wrap.
 NOT drawn yet: players, widgets, gradients, ink effects, rotated images.
 """
-import json, math, os, struct, time
+import json, math, os, platform, struct, time
 import pyray as rl
 from imgui_bundle import imgui
 from .host import canon
@@ -303,6 +303,7 @@ class View:
             pass
         self.fonts = {}
         self.errors_saved = 0          # save_errors()
+        self.marker_runs = {}          # markerPoints text -> its lines: draw_markers()
         self.symbol_fonts = {}         # letter height -> (font, the signs in it): symbols()
         self.boxes = {}                # texture id -> font_box, the fonts other than Segoe UI
         self.pictures = {}             # id(image) -> (its Picture, the frame, the texture)
@@ -322,7 +323,7 @@ class View:
         self.warped = None             # where the scripts last put the mouse while lockCursor was true (mouse look)
         # soft grab (WSL): raylib's disable_cursor needs the pointer warped back each frame, which WSLg does not
         # allow; instead the movement of the real pointer is counted (no grab; XTALK_HARD_GRAB=1 for the old way)
-        self.soft_grab = 'microsoft' in os.uname().release.lower() and not os.environ.get('XTALK_HARD_GRAB')
+        self.soft_grab = 'microsoft' in platform.release().lower() and not os.environ.get('XTALK_HARD_GRAB')
         self.other_down = {}           # right / middle button: the object it went down on
         self.look = {'right presses': 0, 'grabs': 0, 'moved x': 0, 'moved y': 0, 'frames grabbed': 0, 'recentre failed': 0}
         try:                           # soft grab: the pointer's movement times this (owner 25 Nov: not sensitive enough)
@@ -957,6 +958,40 @@ class View:
                     i = (i + 1) % len(dashes)
                     left, on = dashes[i], not on
 
+    def draw_markers(self, o, pts):
+        """markerDrawn: the shape in markerPoints (offsets; an empty line lifts the pen) at every point of the graphic, its lines
+        in the borderColor, markerLineSize thick, filled with the hiliteColor when markerFilled (LIB_SCREENS' snow, 23 Dec)"""
+        text = str(self.prop(o, 'markerPoints') or '')
+        runs = self.marker_runs.get(text)
+        if runs is None:
+            runs = [[]]
+            for ln in text.replace(' / ', '\n').split('\n'):
+                try:
+                    x, y = [float(v) for v in ln.split(',')[:2]]
+                    runs[-1].append((x, y))
+                except ValueError:
+                    runs.append([])
+            runs = [r for r in runs if r]
+            if len(self.marker_runs) > 200:
+                self.marker_runs.clear()
+            self.marker_runs[text] = runs
+        try:
+            lw = float(self.prop(o, 'markerLineSize') or 1)
+        except ValueError:
+            lw = 1.0
+        line = colour(self.inherit(o, 'borderColor'), rl.BLACK)
+        fill = colour(self.inherit(o, 'hiliteColor'), rl.BLACK) if self.on(o, 'markerFilled') else None
+        for p in pts:
+            if p is None:
+                continue
+            for r in runs:
+                at = [(p[0] + x, p[1] + y) for x, y in r]
+                if fill is not None and len(at) > 2:
+                    self.fill_polygon(at, fill)
+                if lw > 0:
+                    for a, b in zip(at, at[1:]):
+                        rl.draw_line_ex(a, b, lw, line)
+
     def draw_graphic(self, o):
         style = self.prop(o, 'style') or 'rectangle'
         fill = colour(self.inherit(o, 'backgroundColor'), rl.Color(240, 240, 240, 255))
@@ -1019,6 +1054,8 @@ class View:
                     run = []
                 else:
                     run.append(p)
+            if pts and self.on(o, 'markerDrawn'):
+                self.draw_markers(o, pts)
         elif style == 'regular':                  # the same corners as within() and LiveCode (angle turns them)
             pts = self.rt.host.regular(o)
             if filled:
