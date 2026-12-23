@@ -1164,6 +1164,20 @@ _r.run('delete button "N3"\ndelete button "N3"')
 _seen += [_r.eval('there is a button "N3"')]
 check('a renamed, moved or deleted control is found as it is now', _seen, ['true', 'false', 'true', 'true', '77', 'false'])
 
+# an unlocked field: a right click sends mouseDown and mouseUp, a left click neither (measured 22 Dec in LiveCode 9.6.3)
+_r = _sub_rt('')
+_r.run('create field "U"\nset the lockText of field "U" to false\nset the rect of field "U" to 10,60,90,90')
+_r.set_script(_r.obj('field "U"'), 'global gL\n' + '\n'.join('on %s pB\nput "%s" & pB & space after gL\nend %s' % (m, m, m)
+              for m in ('mouseDown', 'mouseUp', 'mouseRelease', 'openField', 'selectionChanged')))
+_got = []
+for _b in (3, 1, 1, 3):
+    _r.G['gl'] = ''
+    _r.last_down = None
+    _r.mouse_up(30, 75, _b, _r.mouse_down(30, 75, _b))
+    _got.append(_r.G['gl'].strip())
+check('an unlocked field: right, left, left, right click', _got,
+      ['mouseDown3 mouseUp3', 'openField selectionChanged', 'selectionChanged', 'mouseDown3 mouseUp3'])
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 

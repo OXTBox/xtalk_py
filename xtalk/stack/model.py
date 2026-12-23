@@ -89,8 +89,8 @@ class Props(dict):
     def __setitem__(self, k, v):
         if k not in self:
             self._idx = None
-        elif v is self[k] or (type(v) is str and v == self[k]):
-            return                                # the same again: nothing changes
+        elif type(v) is str and v == self[k]:
+            return                                # the same text again: nothing changes (a list may have changed in place)
         CHANGES[0] += 1
         super().__setitem__(k, v)
 
@@ -188,11 +188,12 @@ class Obj:
         return t[2][k]
 
     def steady(self):
-        """answers remembered about this object, forgotten at any change of any property (ISSUES 0046)"""
+        """answers remembered about this object, forgotten at any change of any property, or of what is in what
+        (a colour or font may come from the group, card or stack around it) (ISSUES 0046)"""
         m = self._memo
-        if m[0] != CHANGES[0]:
-            m = self._memo = (CHANGES[0], {})
-        return m[1]
+        if m[0] != CHANGES[0] or m[1] != TREE[0]:
+            m = self._memo = (CHANGES[0], TREE[0], {})
+        return m[2]
 
     def __init__(self, kind, node, stack=None, parent=None):
         self.type = kind

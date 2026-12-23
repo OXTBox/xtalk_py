@@ -58,13 +58,13 @@ for theme in sys.argv[1:2]:
            'set the opaque of field "Q" to true\nset the vScrollbar of field "Q" to true\ncreate button "S"\nset the style of button "S" to "standard"\n'
            'set the opaque of button "S" to true\nset the rect of button "S" to 110,60,190,120')
     check(theme + ' look: a field, its scrollbar and a standard button do not take the stack colour',
-          (px(40, 110), px(80, 110), px(120, 66)), (plain, bar, std))
+          (px(60, 90), px(80, 90), px(120, 66)), (plain, bar, std))
     r2.obj('field "Q"').props['backColor'] = [43, 43, 48]           # a harvest's name for it
-    check(theme + ' look: a field with a backColor of its own', px(40, 110), (43, 43, 48))
+    check(theme + ' look: a field with a backColor of its own', px(60, 90), (43, 43, 48))
     r2.run('set the backgroundColor of field "Q" to "90,20,20"')
-    check(theme + ' look: a new colour shows in the next frame', px(40, 110), (90, 20, 20))
+    check(theme + ' look: a new colour shows in the next frame', px(60, 90), (90, 20, 20))
     r2.run('hide field "Q"')
-    check(theme + ' look: hidden in the next frame', px(40, 110) != (90, 20, 20), True)
+    check(theme + ' look: hidden in the next frame', px(60, 90), (18, 20, 28))
     if theme == 'light':
         r2.G['gg'] = g
         r2.run('global gG\ncreate image "M"\nset the fileName of image "M" to gG\nset the loc of image "M" to 150,160')
