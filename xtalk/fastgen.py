@@ -149,7 +149,7 @@ class FastGen(Gen):
             elif k == 'constant':                 # a constant line in a handler writes rt.S (as the interpreter)
                 hconst.add(nd[1].lower())
                 used.add(nd[1].lower())
-            elif k in ('dialog', 'create') or (k == 'cmd' and nd[1].lower() == 'dispatch'):
+            elif k in ('dialog', 'create') or (k == 'cmd' and nd[1].lower() in ('dispatch', 'group')):
                 used.add('it')
         if (D | P) & G:
             raise NeedFrame('a name is both global and local')
@@ -460,7 +460,7 @@ class FastGen(Gen):
     # ------------------------------------------------------------ statements
     def s_put(self, s, ind):
         e, mode, t = s[1], s[2], s[3]
-        raw = e[0] in ('var', 'idx', 'call')             # may be an array: copied on put
+        raw = e[0] in ('var', 'idx', 'call') or e == ('prop', 'target')     # may be an array: copied on put (the target: its name)
         code = self.val(e)
         if t[0] == 'var' and mode == 'into' and self.cls.get(t[1].lower()) != 'ME':
             self.emit(ind, self.assign(t, code, mode, raw))
@@ -658,7 +658,7 @@ class FastGen(Gen):
         own = getattr(self, 'c_' + name, None)
         if own is None:
             generic(ind)
-            if name.lower() == 'dispatch':     # dispatch puts handled / unhandled / passed into it
+            if name.lower() in ('dispatch', 'group'):     # dispatch puts handled / unhandled / passed into it, group the new group
                 self.reload_it(ind)
             return
         self.emit(ind, 'if rt.has_handler(%s):' % _r(name))

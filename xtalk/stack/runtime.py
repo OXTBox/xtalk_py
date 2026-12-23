@@ -928,6 +928,11 @@ class StackRuntime:
                 and self.host.obj_prop(o, 'disabled') != 'true':
             l, t, r, b = o.rect                  # a menu button opens its list under itself
             self.show_menu(o, l, b)
+        elif button == 1 and self.is_tabs(o) and self.host.obj_prop(o, 'disabled') != 'true':
+            boxes, h = self.tab_boxes(o)
+            n = next((i for i, (_, a, b) in enumerate(boxes, 1) if a <= x < b), 0) if y < o.rect[1] + h else 0
+            if n:
+                self.host.set_history(o, n)      # the tab comes forward; menuPick when it was another one
         return o
 
     def mouse_up(self, x, y, button=1, down_on=None):
@@ -1282,7 +1287,8 @@ class StackRuntime:
 
     def show_menu(self, o, x, y):
         """show o's menu (Dictionary, popup: the handler pauses while it is shown); a pick sets the
-        menuHistory (an option menu shows it as its label) and sends menuPick to the button.
+        menuHistory (an option menu shows it as its label) and sends menuPick to the button, once; an option menu and a
+        combobox get the old line too, as when a script sets the menuHistory (measured there, 23 Dec: a hand's pick can not be).
         Order of menuPick against the rest of the handler: not measured."""
         items = self.menu_items(o.text)
         self.menus.append((o.name, [i[0] for i in items]))
@@ -1294,13 +1300,38 @@ class StackRuntime:
             pick = self.menu_choices.pop(0) if self.menu_choices else None
         if pick is None:
             return
+        old = ()
+        if self.host.obj_prop(o, 'menumode') in ('option', 'combobox'):
+            lines = (o.text or '').split('\n')
+            try:
+                at = int(float(self.host.obj_prop(o, 'menuhistory') or 1))
+            except ValueError:
+                at = 1
+            old = (lines[at - 1] if 0 < at <= len(lines) else '',)
         n = next((k + 1 for k, i in enumerate(i for i in items if not i[3]) if i[1] == pick.split('|')[0]), 0)
         if n:
             o.props['menuHistory'] = str(n)
         if self.host.obj_prop(o, 'menumode') in ('option', 'combobox'):
             o.props['label'] = pick
             self.changed = True
-        self.message(o, 'menuPick', [pick])
+        self.message(o, 'menuPick', [pick, *old])
+
+    def is_tabs(self, o):
+        return o.type == 'button' and self.host.obj_prop(o, 'style') == 'menu' and self.host.obj_prop(o, 'menumode') == 'tabbed'
+
+    def tab_boxes(self, o):
+        """the tabs of a tabbed button: ([(words, left, right)], the height of their strip). Our own measure: the words
+        with 8 pixels at either side, a line of text and 8 high (Windows draws its tabs about so; not measured)"""
+        try:
+            size = float(self.inherit(o, 'textSize') or 12)
+        except ValueError:
+            size = 12
+        x, out = o.rect[0] + 2, []
+        for s in (o.text or '').split('\n'):
+            w = int(self.measure(o, s)) + 16
+            out.append((s, x, x + w))
+            x += w
+        return out, int(size * 4 / 3) + 8
 
     def grab(self, o):
         """`grab o` (LiveCode Dictionary): only while the button is down and the mouse is inside o;
@@ -1588,6 +1619,8 @@ class StackRuntime:
         self.sel = (s + len(text), s + len(text))
         self.field_changed = True
         self.changed = True
+        if s != e or text:                     # what a hand changed: textChanged, with the caret already behind it (measured
+            self.engine_message(f, 'textChanged')      # 23 Dec, both engines; a script's own change sends none)
 
     def editable(self, o):
         h = self.host.obj_prop

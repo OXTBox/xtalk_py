@@ -781,3 +781,25 @@ list field chose lines 1,2,3 without multipleHilites. Not measured: the arrow ke
 **Colours without a colour of their own** (0051, pixels): a field, its scrollbar and a standard button do NOT take the colour of
 the stack, card or group (though `the effective backgroundColor` says so): 9.6.3 on Windows 255, 240, 225 grey; OXT-Beyond's dark
 look 32, 23, 32. An opaque or menu button does take the stack's.
+
+## 23 Dec 2026 (tg-09): group, save, menuHistory, line margins, lockLoc (OXT-Beyond and 9.6.3 without a screen, both the same)
+
+- `group A and B...`: only `and` joins (a comma is an error). The controls must sit on one card and in no group, else error 796. They keep the
+  order they are listed in; margins 4, rect = theirs and 4 all round; the templateGroup is NOT used. `it` = the new group's long id. It
+  goes on top of the card; when the topmost thing there is a group with controls in it, just under that one. `ungroup G`: its controls take
+  its place. (The engine gives the next new group the old id again; Python does not.)
+- `save stack X`: without a file `the result` is "stack does not have a filename"; a file it can not write: "can't open stack file".
+- The rect of a line, polygon or curve = its points and `lineSize div 2 + 1` on every side (lineSize 0: nothing). Setting the lineSize fits
+  it again; setting the rect puts the points into the rect less that margin; relativePoints count from there too. An arrow reaches further.
+- Setting the width or height keeps the centre, but the topLeft when the control's `lockLoc` is true (every kind of control).
+- `set the menuHistory` of a menu button: past the last line = the last. When it changes: `menuPick new, old` at once (old only for tabbed, option
+  and combobox; empty for pulldown and popup), none while messages are locked, none when it stays the same.
+- `the enabled` = not the disabled, to read and to set.
+- `the mouseLoc` without a screen: the screen's 0,0 counted from the window's corner (window at -10,89: 10,-89).
+- `set the text` of a menu button (every menuMode): the menuHistory is 1 again, no menuPick.
+- Typing, Backspace, Return, paste in a field: `textChanged` to the field a moment later, the caret already behind it; a script's own
+  change sends none. With the caret in a field `the selectedLine` = "line 2 of field 1", `the selectedChunk` = "char 6 to 5 of field 1",
+  `the selectedField` = "field 1"; all empty without one.
+- `the target` in `the short name of the target` is the object itself, also when another control has its name or a script changed the
+  defaultStack; put into a variable it is only its name.
+- `the long owner`: of a control "card id 1002 of stack "S"", of a card "stack "S"". `the number of` a control counts its own kind (grouped ones too); `the layer` counts all.

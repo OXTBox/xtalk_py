@@ -8,7 +8,7 @@ a plain button); fields (plain text, scroll, list hilite); scrollbars (track + t
 harvest's assets. Styled text (htmlText runs: face, size, bold/italic, underline, strikeout, colours) and word wrap.
 NOT drawn yet: players, widgets, gradients, ink effects, rotated images.
 """
-import json, math, os, struct, time
+import json, math, os, platform, struct, time
 import pyray as rl
 from imgui_bundle import imgui
 from .host import canon
@@ -26,6 +26,7 @@ ALIASES = {'': 'segoe ui', 'lucida grande': 'segoe ui', 'helvetica': 'arial', 'g
            'courier': 'courier new', 'monaco': 'consolas', 'times': 'times new roman', 'menlo': 'consolas'}
 CODEPOINTS = list(range(32, 127)) + list(range(160, 384)) + list(range(0x2010, 0x2040)) + [0x20AC, 0x2122, 0x2190,
               0x2191, 0x2192, 0x2193, 0x2022, 0x2026]
+CODEPOINT_SET = frozenset(CODEPOINTS)
 NAMES = {k: v for k, v in COLOR_NAMES.items()}
 RUN_FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'run_files')
 WINDOWS_FILE = os.path.join(RUN_FILES, 'windows.json')     # per stack: scale, place, size (docs/WINDOW_RULES.md)
@@ -301,6 +302,9 @@ class View:
         except ImportError:
             pass
         self.fonts = {}
+        self.errors_saved = 0          # save_errors()
+        self.marker_runs = {}          # markerPoints text -> its lines: draw_markers()
+        self.symbol_fonts = {}         # letter height -> (font, the signs in it): symbols()
         self.boxes = {}                # texture id -> font_box, the fonts other than Segoe UI
         self.pictures = {}             # id(image) -> (its Picture, the frame, the texture)
         self.textures = {}
@@ -319,7 +323,7 @@ class View:
         self.warped = None             # where the scripts last put the mouse while lockCursor was true (mouse look)
         # soft grab (WSL): raylib's disable_cursor needs the pointer warped back each frame, which WSLg does not
         # allow; instead the movement of the real pointer is counted (no grab; XTALK_HARD_GRAB=1 for the old way)
-        self.soft_grab = 'microsoft' in os.uname().release.lower() and not os.environ.get('XTALK_HARD_GRAB')
+        self.soft_grab = 'microsoft' in platform.release().lower() and not os.environ.get('XTALK_HARD_GRAB')
         self.other_down = {}           # right / middle button: the object it went down on
         self.look = {'right presses': 0, 'grabs': 0, 'moved x': 0, 'moved y': 0, 'frames grabbed': 0, 'recentre failed': 0}
         try:                           # soft grab: the pointer's movement times this (owner 25 Nov: not sensitive enough)
@@ -734,8 +738,55 @@ class View:
         except ValueError:
             return 12
 
+    SYMBOL_FILES = ('seguisym.ttf', 'DejaVuSans.ttf')
+
+    def pieces(self, s):
+        """s cut into (piece, is it signs the usual letters do not hold: stars, blocks, chess men...)"""
+        out = []
+        for ch in s:
+            odd = ord(ch) > 383 and ord(ch) not in CODEPOINT_SET
+            if out and out[-1][1] == odd:
+                out[-1][0].append(ch)
+            else:
+                out.append(([ch], odd))
+        return [(''.join(p), odd) for p, odd in out]
+
+    def symbols(self, s, size):
+        """the font for signs Arial and the others lack, as Windows takes them from Segoe UI Symbol (Comfy Games' stars,
+        ISSUES 0086): made with the signs seen so far, made again when a new one comes. None: no such font here"""
+        made = int(math.ceil(size * 2 * max(1.0, self.scale / 1.5)))
+        f, have = self.symbol_fonts.get(made, (None, frozenset()))
+        if not set(s) <= have:
+            path = next((os.path.join(d, n) for n in self.SYMBOL_FILES for d in FONT_DIRS if os.path.exists(os.path.join(d, n))), None)
+            if path is None:
+                return None
+            if f is not None:
+                rl.rl_draw_render_batch_active()       # what was drawn with the old set goes out first
+                rl.unload_font(f)
+            have = have | set(s)
+            cps = [63] + sorted(ord(c) for c in have)
+            rl.set_trace_log_level(rl.LOG_ERROR)
+            f = rl.load_font_ex(path, made, rl.ffi.cast('int *', rl.ffi.new('int[]', cps)), len(cps))
+            rl.set_trace_log_level(rl.LOG_WARNING)
+            rl.set_texture_filter(f.texture, rl.TEXTURE_FILTER_BILINEAR)
+            self.symbol_fonts[made] = (f, have)
+        return f
+
     def text(self, o, s, x, y, col, size=None, st=None):
         size = (st[2] if st and st[2] else None) or size or self.size(o)
+        if not s.isascii() and any(odd for _, odd in self.pieces(s)):
+            for p, odd in self.pieces(s):
+                f = self.symbols(p, size) if odd else None
+                if f is not None:
+                    rl.draw_text_ex(f, p, rl.Vector2(x, y), size * 4 / 3, 0, col)
+                    x += rl.measure_text_ex(f, p, size * 4 / 3, 0).x
+                else:
+                    self.plain_text(o, p, x, y, col, size, st)
+                    x += self.plain_measure(o, p, size, st)
+            return
+        self.plain_text(o, s, x, y, col, size, st)
+
+    def plain_text(self, o, s, x, y, col, size, st):
         f = self.font(o, size, st, self.scale)
         fm = self.font(o, size, st)
         px = size * 4 / 3
@@ -759,6 +810,15 @@ class View:
 
     def measure(self, o, s, size=None, st=None):
         size = (st[2] if st and st[2] else None) or size or self.size(o)
+        if not s.isascii() and any(odd for _, odd in self.pieces(s)):
+            w = 0
+            for p, odd in self.pieces(s):
+                f = self.symbols(p, size) if odd else None
+                w += rl.measure_text_ex(f, p, size * 4 / 3, 0).x if f is not None else self.plain_measure(o, p, size, st)
+            return w
+        return self.plain_measure(o, s, size, st)
+
+    def plain_measure(self, o, s, size, st):
         f = self.font(o, size, st)
         return rl.measure_text_ex(f, s, size * (self.boxes[f.texture.id][1] if f.texture.id in self.boxes else 4 / 3), 0).x
 
@@ -898,6 +958,40 @@ class View:
                     i = (i + 1) % len(dashes)
                     left, on = dashes[i], not on
 
+    def draw_markers(self, o, pts):
+        """markerDrawn: the shape in markerPoints (offsets; an empty line lifts the pen) at every point of the graphic, its lines
+        in the borderColor, markerLineSize thick, filled with the hiliteColor when markerFilled (LIB_SCREENS' snow, 23 Dec)"""
+        text = str(self.prop(o, 'markerPoints') or '')
+        runs = self.marker_runs.get(text)
+        if runs is None:
+            runs = [[]]
+            for ln in text.replace(' / ', '\n').split('\n'):
+                try:
+                    x, y = [float(v) for v in ln.split(',')[:2]]
+                    runs[-1].append((x, y))
+                except ValueError:
+                    runs.append([])
+            runs = [r for r in runs if r]
+            if len(self.marker_runs) > 200:
+                self.marker_runs.clear()
+            self.marker_runs[text] = runs
+        try:
+            lw = float(self.prop(o, 'markerLineSize') or 1)
+        except ValueError:
+            lw = 1.0
+        line = colour(self.inherit(o, 'borderColor'), rl.BLACK)
+        fill = colour(self.inherit(o, 'hiliteColor'), rl.BLACK) if self.on(o, 'markerFilled') else None
+        for p in pts:
+            if p is None:
+                continue
+            for r in runs:
+                at = [(p[0] + x, p[1] + y) for x, y in r]
+                if fill is not None and len(at) > 2:
+                    self.fill_polygon(at, fill)
+                if lw > 0:
+                    for a, b in zip(at, at[1:]):
+                        rl.draw_line_ex(a, b, lw, line)
+
     def draw_graphic(self, o):
         style = self.prop(o, 'style') or 'rectangle'
         fill = colour(self.inherit(o, 'backgroundColor'), rl.Color(240, 240, 240, 255))
@@ -960,6 +1054,8 @@ class View:
                     run = []
                 else:
                     run.append(p)
+            if pts and self.on(o, 'markerDrawn'):
+                self.draw_markers(o, pts)
         elif style == 'regular':                  # the same corners as within() and LiveCode (angle turns them)
             pts = self.rt.host.regular(o)
             if filled:
@@ -973,7 +1069,35 @@ class View:
             self.text(o, s, rc.x + (rc.width - self.measure(o, s)) / 2, rc.y + (rc.height - self.size(o) * 4 / 3) / 2,
                       colour(self.inherit(o, 'foregroundColor'), rl.BLACK))
 
+    def draw_tabs(self, o):
+        """a tabbed button: a frame under a strip of tabs, the picked one lit and open to the frame"""
+        rc = self.rect(o)
+        fg = colour(self.inherit(o, 'foregroundColor'), rl.BLACK)
+        line = colour(self.inherit(o, 'borderColor'), rl.Color(173, 173, 173, 255))
+        light = lambda c: c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+        if light(fg) < 100 and light(colour(self.inherit(o.card, 'backgroundColor'), rl.WHITE)) < 100:
+            fg = rl.Color(235, 235, 235, 255)     # black words on a dark card: Windows gives its tabs a light face of their own
+        boxes, h = self.rt.tab_boxes(o)
+        try:
+            at = int(float(self.prop(o, 'menuhistory') or 1))
+        except ValueError:
+            at = 1
+        dx = rc.x - o.rect[0]
+        body = rl.Rectangle(rc.x, rc.y + h, rc.width, rc.height - h)
+        if self.on(o, 'opaque') and self.own_back(o):
+            rl.draw_rectangle_rec(body, colour(self.own_back(o), rl.BLANK))
+        rl.draw_rectangle_lines_ex(body, 1, line)
+        for i, (s, a, b) in enumerate(boxes, 1):
+            r = rl.Rectangle(a + dx, rc.y, b - a + 1, h + 1)
+            if i == at:
+                rl.draw_rectangle_rec(r, rl.fade(colour(self.inherit(o, 'hiliteColor'), rl.Color(0, 120, 215, 255)), 0.55))
+            rl.draw_rectangle_lines_ex(r, 1, line)
+            self.text(o, s, r.x + 8, rc.y + 4, fg if i == at else rl.fade(fg, 0.75))
+
     def draw_button(self, o):
+        if self.rt.is_tabs(o):
+            self.draw_tabs(o)
+            return
         style = self.prop(o, 'style') or 'standard'
         rc = self.rect(o)
         lit = self.on(o, 'hilited') or (self.down_on is o and rl.is_mouse_button_down(0))
@@ -1315,7 +1439,8 @@ class View:
             self.feed_keys(io)
         if self.panel and (rt.errors or rt.load_errors):
             imgui.set_next_window_size(imgui.ImVec2(360 * self.scale, 120 * self.scale), imgui.Cond_.first_use_ever)
-            imgui.begin('Runtime  (F2 hides)')
+            where = '   saved in ' + self.rt.error_log if getattr(self.rt, 'error_log', None) else ''
+            imgui.begin('Script errors, for Claude  (F2 hides)' + where + '###runtime')
             for msg, obj, err in rt.errors[-8:]:
                 imgui.text_colored(imgui.ImVec4(1, 0.4, 0.4, 1), '%s in %s: %s' % (msg, obj, err))
             for a in rt.answers[-5:]:
@@ -1768,12 +1893,31 @@ class View:
             rl.end_drawing()
             self.after_frame()
 
+    def save_errors(self):
+        """the owner's own window: every script error goes to rt.error_log at once, with what was clicked before it (his
+        question of 23 Dec: does the panel write a file somewhere you can read?)"""
+        rt = self.rt
+        n = len(rt.errors)
+        if n < self.errors_saved:
+            self.errors_saved = 0
+        if n > self.errors_saved:
+            new, self.errors_saved = rt.errors[self.errors_saved:n], n
+            try:
+                with open(rt.error_log, 'a', encoding='utf-8') as f:
+                    for msg, obj, err in new:
+                        f.write('%s  %s: %s in %s: %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), rt.default_stack.name, msg, obj, err))
+                    f.write('      before it: %s\n' % ', '.join(getattr(rt, 'log_clicks', [])[-6:]))
+            except OSError:
+                pass
+
     def after_frame(self):
         """after every drawn frame (the main loop, waits, menus, dialogs): a close-box click in play mode ends
         the program at once, whatever the scripts are doing (the owner, 25 Nov: the close box is absolute).
         With the window rules a click is counted here, once a frame (raylib says it for one frame only), and
         answered with closeStackRequest by the main loop (run) once the scripts are back there; a second
         click before that closes for sure (a script that never gets back)"""
+        if getattr(self.rt, 'error_log', None):
+            self.save_errors()
         if self.on_close is not None or not self.rules:
             self.should_close()
             return

@@ -88,11 +88,20 @@ class XtArray(dict):
         return XtArray(self)
 
     def __deepcopy__(self, memo):
-        import copy
-        n = XtArray()
-        for k, v in dict.items(self):
-            dict.__setitem__(n, k, copy.deepcopy(v, memo) if isinstance(v, dict) else v)
-        return n
+        return copy_array(self)
+
+
+def copy_array(a):
+    """an array's own copy, all levels: what a script gets by `put` or as a parameter. Most arrays inside arrays hold only
+    texts: those are copied in one step (BitEditor's map: 2 million small arrays as it opens, 23 Dec)"""
+    n = XtArray()
+    dict.update(n, a)
+    kinds = set(map(type, dict.values(n)))
+    if XtArray in kinds or dict in kinds:
+        for k, v in dict.items(a):
+            if isinstance(v, dict):
+                dict.__setitem__(n, k, copy_array(v))
+    return n
 
 
 class NumStr(str):
@@ -153,6 +162,11 @@ def fmt_num(n):
     if '.' in s and '#' in fmt:
         s = s.rstrip('0').rstrip('.')
     return '0' if s in ('-0', '') else s
+
+class TargetName(str):
+    """the target's name that still knows its object (host.global_prop); put into a variable it is plain text"""
+    __slots__ = ('obj',)
+
 
 def to_text(v):
     if isinstance(v, str):

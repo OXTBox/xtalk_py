@@ -7,7 +7,7 @@ docs/LIVECODE_FACTS.md ("Objects and messages").
 """
 import math, os, re, subprocess, sys
 from ..host import Host
-from ..values import XtError, to_num, to_text
+from ..values import TargetName, XtError, to_num, to_text
 from ..parser import tokenize, ORDINALS
 from .model import CHANGES, CONTROL_TYPES, to_xtalk, Obj, Props, regular_points
 from . import styled
@@ -170,6 +170,7 @@ class StackHost(Host):
         self.rt = rt
         self.real_files = True
         self.gone = set()            # files `delete file` took away in a sandboxed run: delete_file
+        self.not_saved = []          # stacks a script asked to save: Python writes no stack files (save)
         self.folders = {}            # specialFolderPath name (lower) -> folder, set by the runtime
         try:                         # xt3d calls that open files take the script's paths (C:/xt3d/...) as LiveCode
             from .. import xt3d      # does: read where they are, written where this runtime writes (x1-04)
@@ -239,6 +240,8 @@ class StackHost(Host):
         return t
 
     def resolve(self, desc, must=True):
+        if type(desc) is TargetName and desc.obj.stack.ids.get(desc.obj.id) is desc.obj:
+            return desc.obj
         d = desc.strip()
         if d.lower().replace('the ', '') in self.TEMPLATES:
             return self.template(self.TEMPLATES[d.lower().replace('the ', '')])
@@ -447,6 +450,82 @@ class StackHost(Host):
         rt.changed = True
         return self.long_id(o)                 # by its ids, the groups it is in too (measured 20 Dec)
 
+    def relayer(self, card):
+        for k, c in enumerate(card.flat(), 1):
+            c.layer = k
+
+    def group(self, descs):
+        """group A and B...: a new group of controls that sit on one card (measured 23 Dec, both engines the same).
+        The controls keep the order they are listed in; the group's rect is theirs and a margin of 4 all round (the
+        templateGroup is not used); it goes on top of the card, or just under the topmost group when that one is on top
+        and has controls in it. Its long id is left in `it`; `the result` is empty"""
+        rt = self.rt
+        objs = []
+        for d in descs:
+            o = self.resolve(d)
+            if o not in objs:
+                objs.append(o)
+        if not objs:
+            return ''                          # `group` alone groups what is selected in the IDE: nothing here
+        card = objs[0].parent
+        if any(o.type in ('stack', 'card') or o.parent is not card for o in objs) or card.type != 'card':
+            raise XtError("group: can't group that (the controls must be on one card, in no group)")
+        st = card.stack
+        rt.paths_changed()
+        rt.fx_version = getattr(rt, 'fx_version', 0) + 1
+        new_id = max([st.id] + list(st.ids.keys())) + 1
+        g = Obj('group', {'type': 'group', 'name': '', 'id': new_id, 'layer': 0}, st, card)
+        g.props['margins'] = '4'
+        g.rect = [min(o.rect[0] for o in objs) - 4, min(o.rect[1] for o in objs) - 4,
+                  max(o.rect[2] for o in objs) + 4, max(o.rect[3] for o in objs) + 4]
+        for o in objs:
+            card.children.remove(o)
+            o.parent = g
+            g.children.append(o)
+        top = card.children[-1] if card.children else None
+        under = top is not None and top.type == 'group' and len(top.children) > 0
+        card.children.insert(len(card.children) - (1 if under else 0), g)
+        st.ids[new_id] = g
+        self.relayer(card)
+        rt.changed = True
+        self.cmd_it = self.long_id(g)
+        return ''
+
+    def ungroup(self, desc):
+        """ungroup G: its controls take its place on the card, in their order; the group is gone (measured 23 Dec)"""
+        rt = self.rt
+        g = self.resolve(desc)
+        if g.type != 'group':
+            raise XtError('ungroup: not a group')
+        holder = g.parent
+        rt.paths_changed()
+        rt.fx_version = getattr(rt, 'fx_version', 0) + 1
+        i = holder.children.index(g)
+        kids = list(g.children)
+        holder.children.remove(g)
+        for k, o in enumerate(kids):
+            o.parent = holder
+            holder.children.insert(i + k, o)
+        g.children = []
+        g.stack.ids.pop(g.id, None)
+        rt.ctx.pop(id(g), None)
+        self.relayer(g.card if g.card is not None else holder)
+        rt.changed = True
+        return ''
+
+    def save(self, desc):
+        """save stack X [as path]: Python can not write a stack file (its format belongs to the xTalk engines), so the file
+        is NEVER touched, neither the stack's own nor the one named: what is there stays whole. The result says so in the
+        engine's words for a file it can not write (measured 23 Dec), so a script that looks knows it is not saved"""
+        o = self.resolve(desc)
+        if o.type != 'stack':
+            raise XtError('save: not a stack')
+        if o.stack.name not in self.not_saved:
+            self.not_saved.append(o.stack.name)
+            if getattr(self.rt, 'real_app', False):
+                print('not saved (Python writes no stack files): stack "%s"' % o.stack.name, flush=True)
+        return "can't open stack file"
+
     def create_stack(self, name, invisible):
         """create [invisible] stack "X" (measured 27 Nov, LIVECODE_FACTS): a main stack of its own with one card
         (no name, id 1002), rect 32,32,288,288, no filename; it is open at once (in the openStacks; a later
@@ -559,6 +638,10 @@ class StackHost(Host):
         # fills in a variable once: %SystemRoot% in LIB_MENU's Explorer recipe stayed as it was, owner 26 Nov)
         env = windows_env()
         command = re.sub(r'%([^%\s]+)%', lambda m: env.get(m.group(1).lower(), m.group(0)), str(command))
+        c = command.strip()                    # cmd.exe /c takes the first and the last quote off a line that starts with one and
+        if c.startswith('"') and c.count('"') > 2:       # holds more than two; out of a variable it does not, so here
+            i = c.rfind('"')                   # (Comfy Games' Make a new one did nothing, 23 Dec)
+            command = c[1:i] + c[i + 1:]
         print('shell (cmd.exe):', command, flush=True)    # the window's log says what went to Windows
         try:
             # handed over in a variable: as an argument, WSL turns each " into \" and eats a backslash of \\wsl$
@@ -692,7 +775,30 @@ class StackHost(Host):
             s, e = sorted(rt.sel)
             return rt.focused.text[s:e]
         if p == 'target':
-            return self.name_of(rt.target) if rt.target is not None else ''
+            if rt.target is None:
+                return ''
+            if rt.target.type != 'stack':          # `the long id of the target` is the very object, also when another one has
+                t = TargetName(self.name_of(rt.target))      # its name (an overlay's line 1 and the menu's) or a script made
+                t.obj = rt.target                            # another stack the defaultStack (measured 23 Dec, both engines)
+                return t
+            return self.name_of(rt.target)
+        if p in ('selectedline', 'selectedchunk', 'selectedfield'):    # where the caret or the selection is (measured 23 Dec)
+            f = rt.focused
+            if f is None:
+                return ''
+            if p == 'selectedline':
+                hl = self.obj_prop(f, 'selectedline') if self.obj_prop(f, 'listbehavior') == 'true' else None
+                if hl is not None:
+                    return hl
+            n = next((i for i, c in enumerate([c for c in f.card.flat() if c.type == 'field'], 1) if c is f), 0)
+            s, e = sorted(rt.sel)
+            if p == 'selectedfield':
+                return 'field %d' % n
+            if p == 'selectedchunk':
+                return 'char %d to %d of field %d' % (s + 1, e, n)
+            a = f.text.count('\n', 0, s) + 1
+            b = a + f.text.count('\n', s, max(s, e - 1))
+            return 'line %d of field %d' % (a, n) if a == b else 'line %d to %d of field %d' % (a, b, n)
         if p == 'topstack':                    # stack "Name" (measured 25 Nov)
             return 'stack "%s"' % rt.default_stack.name
         if p == 'defaultstack':                # stack "Name" (measured 25 Nov, twice: the short name of it is the
@@ -831,6 +937,8 @@ class StackHost(Host):
     def _obj_prop(self, o, p):
         if p in ('behavior', 'parentscript'):
             return self.rt.behavior_text(o)
+        if p == 'enabled':                     # the other side of disabled (measured 23 Dec)
+            return 'false' if str(self.obj_prop(o, 'disabled')).lower() == 'true' else 'true'
         r = o.rect
         if p in ('hilitedline', 'hilitedlines'):
             return ','.join(str(n) for n in self.hilited_lines(o))
@@ -883,6 +991,10 @@ class StackHost(Host):
         if p == 'number':
             if o.type == 'card':
                 return str(o.stack.children.index(o) + 1)
+            if o.card is not None:             # among the controls of its own kind, groups' too (measured 23 Dec, both engines)
+                n = next((i for i, c in enumerate((c for c in o.card.flat() if c.type == o.type), 1) if c is o), 0)
+                if n:
+                    return str(n)
             return str(o.layer)
         if p == 'layer':
             return str(o.layer)
@@ -915,6 +1027,8 @@ class StackHost(Host):
             return self.field_formatted(o, p)
         if p == 'owner':
             return self.name_of(o.parent) if o.parent is not None else ''
+        if p == 'long owner':                  # of a card: stack "S"; of a control: card id 1002 of stack "S" (measured 23 Dec)
+            return self.name_of(o.parent, 'long') if o.parent is not None else ''
         if p == 'script':
             return o.script
         if p == 'mainstack':
@@ -922,7 +1036,8 @@ class StackHost(Host):
         if p in ('points', 'relativepoints'):
             if o.points is None:
                 return ''
-            dx, dy = (o.rect[0], o.rect[1]) if p == 'relativepoints' else (0, 0)
+            m = self.line_margin(o)
+            dx, dy = (o.rect[0] + m, o.rect[1] + m) if p == 'relativepoints' else (0, 0)
             return '\n'.join('' if q is None else '%d,%d' % (q[0] - dx, q[1] - dy) for q in o.points)
         if p == 'customkeys':                  # the keys of the active property set (measured 25 Nov)
             return '\n'.join(self.custom_of(o))
@@ -955,7 +1070,33 @@ class StackHost(Host):
             o.sets[k] = {}
         return o.sets[k]
 
+    def set_history(self, o, value):
+        """set the menuHistory of a menu button (measured 23 Dec, both engines the same): past the last line it is the last;
+        when it changes the button gets menuPick at once, with the new line and, on tabs, option menus and comboboxes, the
+        old one; none while messages are locked"""
+        lines = (o.text or '').split('\n')
+        num = lambda v: int(float(v)) if re.match(r'^\s*-?\d+(\.\d*)?\s*$', str(v)) else 1
+        old = num(self.obj_prop(o, 'menuhistory') or 1)
+        new = max(1, min(num(value), len(lines)))
+        for k in list(o.props.keys_for('menuhistory')):
+            del o.props[k]
+        o.props['menuHistory'] = str(new)
+        mode = str(self.obj_prop(o, 'menumode')).lower()
+        if mode == 'option':
+            o.props['label'] = lines[new - 1]
+        self.rt.changed = True
+        if new != old:
+            was = lines[old - 1] if 0 < old <= len(lines) else ''
+            keep = self.rt.target
+            self.rt.engine_message(o, 'menuPick', [lines[new - 1], was if mode in ('tabbed', 'option', 'combobox') else ''])
+            self.rt.target = keep
+
     def set_prop(self, desc, prop, value, key=None):
+        if desc and key is None and prop.lower() == 'menuhistory':
+            o = self.resolve(desc)
+            if o.type == 'button' and str(self.obj_prop(o, 'style')).lower() == 'menu':
+                self.set_history(o, value)
+                return None
         r = self._set_prop(desc, prop, value, key)
         p = prop.lower()
         if p in ('filled', 'opaque') and desc and key is None:
@@ -963,7 +1104,12 @@ class StackHost(Host):
             if o.type == 'graphic':
                 self._set_prop(desc, 'opaque' if p == 'filled' else 'filled', value)
         if desc and key is None and p in ('text', 'menuhistory'):
-            o = self.resolve(desc)             # an option menu shows its chosen line as its label (measured 27 Nov:
+            o = self.resolve(desc)
+            if p == 'text' and o.type == 'button' and str(self.obj_prop(o, 'style')).lower() == 'menu':
+                for k in list(o.props.keys_for('menuhistory')):    # new lines: the first is the picked one, in every kind
+                    del o.props[k]                                 # of menu, and no menuPick (measured 23 Dec)
+                o.props['menuHistory'] = '1'
+            # an option menu shows its chosen line as its label (measured 27 Nov:
             if o.type == 'button' and str(self.obj_prop(o, 'menumode')).lower() == 'option':   # set the text =
                 lines = (o.text or '').split('\n')    # line 1 and menuHistory 1; set the menuHistory to 2 = line 2)
                 if p == 'text':
@@ -982,6 +1128,16 @@ class StackHost(Host):
             return
         o = self.resolve(desc)
         self.rt.changed = True
+        if p == 'enabled' and key is None:
+            p, prop, value = 'disabled', 'disabled', 'false' if str(value).strip().lower() == 'true' else 'true'
+        if p == 'linesize' and key is None and o.type == 'graphic' and o.points and str(value) != str(self.obj_prop(o, 'linesize')):
+            self._set_prop_of(o, desc, p, prop, value, key)
+            if str(self.obj_prop(o, 'style')).lower() in ('line', 'polygon', 'curve'):
+                self.fit_points(o)
+            return
+        return self._set_prop_of(o, desc, p, prop, value, key)
+
+    def _set_prop_of(self, o, desc, p, prop, value, key):
         if p in EFFECTS:
             self.set_effect(o, p, value, key)
             return
@@ -1282,8 +1438,27 @@ class StackHost(Host):
         L, T = math.floor(cx - W / 2.0), math.floor(cy - H / 2.0)
         o.rect = [L, T, L + W, T + H]
 
+    def line_margin(self, o):
+        """how far the rect of a line, polygon or curve reaches past its points on every side: half its lineSize and one
+        more pixel, nothing for lineSize 0 (measured 23 Dec for 0 to 16, both engines the same; an arrow reaches further:
+        not done)"""
+        try:
+            n = int(float(self.obj_prop(o, 'linesize') or 0))
+        except ValueError:
+            n = 1
+        return n // 2 + 1 if n > 0 else 0
+
+    def fit_points(self, o):
+        """the rect follows the points and the line's thickness"""
+        real = [q for q in o.points or [] if q is not None]
+        if real:
+            m = self.line_margin(o)
+            xs, ys = [q[0] for q in real], [q[1] for q in real]
+            o.rect = [min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m]
+
     def set_points(self, o, value, relative):
-        dx, dy = (o.rect[0], o.rect[1]) if relative else (0, 0)
+        m = self.line_margin(o) if relative else 0
+        dx, dy = (o.rect[0] + m, o.rect[1] + m) if relative else (0, 0)
         pts = []
         for line in str(value).split('\n'):
             if line.strip() == '':
@@ -1297,21 +1472,24 @@ class StackHost(Host):
         while pts and pts[-1] is None:
             pts.pop()
         o.points = pts
-        real = [q for q in pts if q is not None]
-        if real:           # the rect follows the points (exact LiveCode margins for lineSize: not measured)
-            xs, ys = [q[0] for q in real], [q[1] for q in real]
-            o.rect = [min(xs), min(ys), max(xs) + 1, max(ys) + 1]
+        self.fit_points(o)
 
     def move_points(self, o, old):
         """a moved or resized line/polygon graphic takes its points along (scaled to the new size)"""
         if not o.points or old == o.rect:
             return
-        ow, oh = old[2] - old[0], old[3] - old[1]
-        nw, nh = o.rect[2] - o.rect[0], o.rect[3] - o.rect[1]
-        sx = nw / ow if ow else 1
-        sy = nh / oh if oh else 1
-        o.points = [None if q is None else [int(round(o.rect[0] + (q[0] - old[0]) * sx)),
-                                            int(round(o.rect[1] + (q[1] - old[1]) * sy))] for q in o.points]
+        m = self.line_margin(o)                # the points fill the rect less the line's margin (measured 23 Dec)
+        ow, oh = old[2] - old[0] - 2 * m, old[3] - old[1] - 2 * m
+        nw, nh = o.rect[2] - o.rect[0] - 2 * m, o.rect[3] - o.rect[1] - 2 * m
+        sx = nw / ow if ow > 0 else 1
+        sy = nh / oh if oh > 0 else 1
+        o.points = [None if q is None else [int(round(o.rect[0] + m + (q[0] - old[0] - m) * sx)),
+                                            int(round(o.rect[1] + m + (q[1] - old[1] - m) * sy))] for q in o.points]
+
+    def corner_stays(self, o):
+        """a control with its lockLoc true keeps its topLeft when its width or height is set, any other its centre
+        (measured 23 Dec for every kind of control, both engines the same)"""
+        return o.type not in ('stack', 'card') and str(self.obj_prop(o, 'lockloc')).lower() == 'true'
 
     def set_geometry(self, o, p, value):
         """LiveCode's rules (LIVECODE_FACTS): width/height keep the centre; left/top... move"""
@@ -1322,11 +1500,13 @@ class StackHost(Host):
             o.rect = ints(value, 4)
         elif p == 'width':
             w = ints(value, 1)[0]
-            l = math.floor(cx - w / 2)
+            if not self.corner_stays(o):
+                l = math.floor(cx - w / 2)
             o.rect = [l, t, l + w, b]
         elif p == 'height':
             h = ints(value, 1)[0]
-            t = math.floor(cy - h / 2)
+            if not self.corner_stays(o):
+                t = math.floor(cy - h / 2)
             o.rect = [l, t, r, t + h]
         elif p == 'left':
             v = ints(value, 1)[0]
@@ -1427,6 +1607,10 @@ class StackHost(Host):
             return ''
         if name == 'select':
             return ''
+        if name == 'type' and es:              # type "abc": the keys, one after the other, to the field with the caret
+            for ch in to_text(es[0]).replace('\r', '\n').replace('\x08', '\b'):
+                rt.type_char(ch)
+            return ''
         if name in ('copy', 'cut', 'paste') and not es:   # the selected text of the focused field
             rt.edit_action(name)
             return ''
@@ -1462,6 +1646,14 @@ class StackHost(Host):
         if name == 'delete' and es:            # delete it: parser.st_delete
             self.delete_obj(es[0])
             return ''
+        if name == 'group':
+            return self.group(es)
+        if name == 'ungroup' and es:
+            return self.ungroup(es[0])
+        if name == 'save' and es:
+            if words[:1] != ['as'] and not getattr(self.resolve(es[0]).stack, 'filename', ''):
+                return 'stack does not have a filename'
+            return self.save(es[0])
         if name == 'choose':                   # choose browse tool / choose "pointer tool": noted only (the
             t = ' '.join([v for k, v in parts]).strip().lower()   # runtime has no editing tools)
             if t and not t.endswith('tool'):
@@ -1824,7 +2016,11 @@ class StackHost(Host):
         return os.path.join(home, 'elsewhere', safe or 'unnamed')
 
     def special_folder(self, name):
-        return self.folders.get(name.lower(), '')
+        name = name.lower()
+        if name == 'engine' and not self.folders.get('engine'):   # a program sits beside its files (the environment here is
+            f = str(getattr(self.rt.harvest.main, 'filename', '') or '').replace('\\', '/')     # a standalone's): so does the
+            return f.rpartition('/')[0]                            # stack when nothing else is said (open_stack.py --engine)
+        return self.folders.get(name, '')
 
     def _path(self, ref):
         low = ref.lower()
