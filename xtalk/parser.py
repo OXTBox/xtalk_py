@@ -25,7 +25,11 @@ KNOWN_PROPS = {'width', 'height', 'left', 'right', 'top', 'bottom', 'loc', 'loca
 PROP_ADJ = {'short', 'long', 'abbreviated', 'abbrev', 'effective', 'default', 'system', 'internet', 'detailed'}
 CONSTANTS = {'empty', 'true', 'false', 'space', 'comma', 'return', 'cr', 'lf', 'quote', 'tab', 'pi',
              'colon', 'slash', 'backslash', 'null', 'zero', 'one', 'two', 'three', 'four',
-             'five', 'six', 'seven', 'eight', 'nine', 'ten', 'formfeed', 'crlf', 'linefeed', 'eof'}
+             'five', 'six', 'seven', 'eight', 'nine', 'ten', 'formfeed', 'crlf', 'linefeed', 'eof',
+             # the cursor names read as their cursor's number (ISSUES 0035, measured 22 Dec; done, down, left, right
+             # and up, refused as names too, read as their own word: plain words here)
+             'arrow', 'busy', 'clock', 'cross', 'end', 'endoffile', 'hand', 'help', 'ibeam', 'infinity', 'none',
+             'plus', 'scrollbarfactor', 'watch'}
 # `newline` is NOT a constant in LiveCode 9.6.3: it is a plain variable (unset, it reads "newline"). Measured 28 Nov.
 # Names LiveCode 9.6.3 refuses as a variable: measured per place for every dictionary word and engine token
 # (x1-19, ISSUES 0029/0031), generated into reserved_names.py. REFUSED_NAMES = the words refused everywhere,
@@ -155,11 +159,14 @@ class Parser:
     def script(self):
         handlers, top, errors = {}, [], []
         self.sglobals, self.sg_of = [], {}    # script-level globals so far; each handler's list
+        spans = {}                            # handler -> (its first token, the one after it, items of top above it)
         self.skip_nl()
         while self.peek()[0] != 'eof':
             start = self.i
             try:
-                self.one_item(handlers, top)
+                key = self.one_item(handlers, top)
+                if key:
+                    spans[key] = (start, self.i, len(top))
             except XtError as e:                  # a handler that doesn't parse costs that handler only
                 errors.append(str(e))
                 self.i = max(self.i, start + 1)
@@ -173,7 +180,27 @@ class Parser:
             handlers['#errors'] = errors
         if self.sg_of:
             handlers['#sglobals'] = self.sg_of
+        below = self.declared_below(top, spans)
+        if below:
+            handlers['#sbelow'] = below
         return handlers
+
+    def declared_below(self, top, spans):
+        """{handler: the script locals / constants declared below it that it names}: there they are variables of its
+        own, not the script's (ISSUES 0037, measured 30 Nov and 22 Dec in 9.6.3 and OXT-Beyond)"""
+        first = {}
+        for k, st in enumerate(top):
+            if st[0] in ('local', 'constant'):
+                for n in st[1] if st[0] == 'local' else [st[1]]:
+                    first.setdefault(n.lower(), k)
+        out = {}
+        for key, (a, b, above) in spans.items():
+            late = {n for n, k in first.items() if k >= above}
+            if late:
+                named = {s.lower() for k, s, _ in self.t[a:b] if k == 'id'}
+                if late & named and 'constant' not in named:
+                    out[key] = frozenset(late & named)
+        return out
 
     def one_item(self, handlers, top):
         if True:
@@ -215,8 +242,10 @@ class Parser:
             self.skip_nl()
             kind = 'function' if kind == 'function' else 'command'
             handlers[name.lower()] = (kind, name, params, body, byref)
+            key = name.lower()
             if self.sglobals:                 # a script-level global reaches only the handlers below it (measured)
-                self.sg_of[name.lower()] = tuple(self.sglobals)
+                self.sg_of[key] = tuple(self.sglobals)
+            return key
 
     def block(self, stops):
         """statements until a line starting with one of the stop words"""

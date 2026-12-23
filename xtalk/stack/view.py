@@ -624,7 +624,7 @@ class View:
         `set the screenMouseLoc` can put back in the middle. Under WSL a program may not move the real pointer,
         so this is the only way a mouse-look game works. The cursor back / lockCursor false lets it go."""
         rt = self.rt
-        hide = str(rt.props.get('cursor', '')).lower() == 'none'
+        hide = str(rt.props.get('cursor', '')).lower() in ('none', '0')      # the constant none is 0
         locked = str(rt.props.get('lockcursor', '')).lower() == 'true'
         if not locked:
             self.warped = None

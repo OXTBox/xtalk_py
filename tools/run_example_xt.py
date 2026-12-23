@@ -183,6 +183,13 @@ def run(src, frames=60, snaps=(), out=None, keys=(), mouse=(), quiet=False, whee
     E['xt3d_getframetime'] = lambda *a: '0.016667'   # a steady 60 frames a second, as a shown window runs:
     E['xt3d_gettime'] = lambda *a: '%.6f' % ((state['frame'] + 1) / 60.0)   # a hidden frame takes ~1 ms
     E['xt3d_getfps'] = lambda *a: '60'
+
+    def draw_fps(*a):                                # and DrawFPS draws that (ISSUES 0045): raylib's own counts this machine's speed
+        import raylib
+        x, y = (int(float(v)) if str(v).strip() else 0 for v in (list(a) + [0, 0])[:2])
+        raylib.rl.DrawText(b'60 FPS', x, y, 20, (0, 158, 47, 255))     # LIME, as raylib at 30 and above
+        return ''
+    E['xt3d_drawfps'] = draw_fps
     turns = dict((f, n) for n, f in wheel)     # frame -> wheel steps that frame
     E['xt3d_getmousewheelmove'] = lambda *a: '%g' % turns.get(state['frame'], 0)
     queue = []                                 # GetCharPressed: the characters typed this frame, one a call

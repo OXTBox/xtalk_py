@@ -630,6 +630,7 @@ def translate_script(text, source='<script>', fast=False, byref_fns=()):
     top = handlers.pop('#top', [])
     parse_errors = handlers.pop('#errors', [])
     sglobals = handlers.pop('#sglobals', {})
+    sbelow = handlers.pop('#sbelow', {})
     report = {'translated': [], 'interpreted': [], 'parse_errors': parse_errors, 'plain': []}
     used = set()
     out = ['"""Generated from %s by xtalk_py/xtalk/transpile.py. Do not edit: the xTalk script is the source."""' % source,
@@ -639,7 +640,7 @@ def translate_script(text, source='<script>', fast=False, byref_fns=()):
     info = None
     if fast:
         from .fastgen import ScriptInfo
-        info = ScriptInfo(handlers, top, sglobals, byref_fns)
+        info = ScriptInfo(handlers, top, sglobals, byref_fns, sbelow)
     for key, (kind, name, params, body, byref) in handlers.items():
         fn = _pyname(name, used)
         src = None
@@ -678,6 +679,8 @@ def translate_script(text, source='<script>', fast=False, byref_fns=()):
         g.lines.append(line)
     for key, names in sglobals.items():          # script-level globals declared above each handler
         g.emit(1, 'rt.SG[%s] = %s' % (_r(key), _r(tuple(names))))
+    for key, names in sbelow.items():            # script locals declared below a handler that names them (its own there)
+        g.emit(1, 'rt.SB[%s] = frozenset(%s)' % (_r(key), _r(sorted(names))))
     for st in top:
         if st[0] == 'local':
             for n, init in zip(st[1], st[2]):

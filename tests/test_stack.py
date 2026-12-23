@@ -1115,6 +1115,43 @@ check('$NAME first in the arguments of a command and of dispatch',
       rt.run('T.Env $ZZ_TG06 & "/a", 1\nput the result into r\ndispatch "T.Env" to this stack with $ZZ_TG06 & "/b", 2\nreturn r && the result'),
       '/base/a|1 /base/b|2')
 
+# Where a click hits (ISSUES 0058): tests/hit_rule.txt asked of LiveCode 9.6.3 and OXT-Beyond, 22 Dec 2026
+def _sub_rt(script):
+    r = StackRuntime(os.path.join(ROOT, 'tests/stacks/mini'), files_dir=os.path.join(ROOT, 'run_files', 'test'))
+    r.open()
+    r.set_script(r.default_stack, script)
+    return r
+
+
+_r = _sub_rt('function T.Hit\n' + open(os.path.join(ROOT, 'tests', 'hit_rule.txt'), encoding='utf-8').read() + '\nend T.Hit\n')
+_got = _r.eval('T.Hit()').rstrip('\n').split('\n')
+_want = open(os.path.join(ROOT, 'tests', 'hit_rule_want.txt'), encoding='utf-8').read().rstrip('\n').split('\n')
+check('where a click hits: %d measured answers' % len(_want), [(w, g) for w, g in zip(_want, _got) if w != g] + [len(_got)], [len(_want)])
+# selectionChanged (ISSUES 0028): the messages of a click, as LiveCode 9.6.3 gave them for `click at`, 22 Dec 2026
+_msgs = 'global gM\n' + ''.join('on %s\nput "%s:" & the hilitedLine of me & " " after gM\npass %s\nend %s\n' % (m, m, m, m)
+                               for m in ('selectionChanged', 'mouseDown', 'mouseUp', 'mouseRelease'))
+for _kind, _list, _lock, _focus, _wants in (
+        ('list', 'true', 'true', 'true', ('mouseDown:2 selectionChanged:2 mouseUp:2 ',) * 2 + ('mouseDown:2 mouseRelease:2 ',)),
+        ('list, no focus', 'true', 'true', 'false', ('mouseDown:2 selectionChanged:2 mouseUp:2 ',) * 2 + ('mouseDown:2 mouseRelease:2 ',)),
+        ('unlocked', 'false', 'false', 'true', ('selectionChanged: ',) * 3),
+        ('locked', 'false', 'true', 'true', ('mouseDown: selectionChanged: mouseUp: ',) * 3),
+        ('locked, no focus', 'false', 'true', 'false', ('mouseDown: mouseUp: ',) * 3)):
+    _r = _sub_rt('')
+    _r.run('create field "L"\nset the rect of field "L" to 20,120,200,300\nset the textHeight of field "L" to 20\n'
+           'put "aa" & cr & "bb" & cr & "cc" into field "L"\nset the listBehavior of field "L" to %s\n'
+           'set the lockText of field "L" to %s\nset the traversalOn of field "L" to %s' % (_list, _lock, _focus))
+    _r.set_script(_r.obj('field "L"'), _msgs)
+    _out = []
+    for _at in ('60,155', '60,155', '60,280'):
+        _r.G['gm'] = ''
+        _r.click(_at)
+        _r.tick(1000)
+        _out.append(_r.G['gm'])
+    check('a click in a field (%s): its messages' % _kind, tuple(_out), _wants)
+_r = _sub_rt('')
+_r.run('create field "L"\nput "aa" & cr & "bb" & cr & "cc" into field "L"\nset the listBehavior of field "L" to true\nselect line 3 of field "L"')
+check('select line 3 of a list field hilites it', _r.get('field "L"', 'hilitedLine'), '3')
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 

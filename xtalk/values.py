@@ -4,7 +4,8 @@ import math, re
 class XtError(Exception):
     pass
 
-_NUM = re.compile(r'^\s*[+-]?(\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)\s*$')
+_NUM = re.compile(r'^\s*[+-]?(\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?|[iI][nN][fF]([iI][nN][iI][tT][yY])?|[nN][aA][nN])\s*$')
+# (inf, infinity and nan are numbers to LiveCode, as text too: measured 22 Dec, ISSUES 0035)
 
 def is_number(s):
     return isinstance(s, str) and bool(_NUM.match(s)) or (isinstance(s, str) and s.strip() == '' and False)
@@ -193,8 +194,12 @@ def text_num(s):
 def num_cmp(x, y):
     """-1/0/1 for two numbers, equal within LiveCode's tolerance (measured 25 Nov: about 10 steps of a double
     relative to the bigger one, 2.2e-16 near zero: 1+2e-15 = 1 but not 1+5e-15; 1e-16 = 0 but not 1e-14)"""
+    if x == y:
+        return 0                       # infinity = infinity (their difference is no number)
     d = x - y
-    if d == 0 or abs(d) <= max(2.220446049250313e-15 * max(abs(x), abs(y)), 2.220446049250313e-16):
+    if math.isinf(d):
+        return 1 if d > 0 else -1      # infinity > 5 (measured 22 Dec)
+    if abs(d) <= max(2.220446049250313e-15 * max(abs(x), abs(y)), 2.220446049250313e-16):
         return 0
     return 1 if d > 0 else -1
 

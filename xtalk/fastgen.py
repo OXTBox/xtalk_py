@@ -53,7 +53,8 @@ def walk(x, out):
 class ScriptInfo:
     """what the fast translation needs to know about the whole script"""
 
-    def __init__(self, handlers, top, sglobals, byref_fns=()):
+    def __init__(self, handlers, top, sglobals, byref_fns=(), sbelow=None):
+        self.sbelow = sbelow or {}      # handler -> script locals declared below it that it names (its own variables)
         self.snames = set()             # script locals and constants (rt.S)
         self.consts = {}                # constant name -> its literal node (inlined)
         written = set()
@@ -160,6 +161,8 @@ class FastGen(Gen):
                 self.cls[n] = 'L'
             elif n == 'me':
                 self.cls[n] = 'ME'
+            elif n in info.sbelow.get(hname.lower(), ()):
+                self.cls[n] = 'L'
             elif n in info.consts and n not in hconst:
                 self.cls[n] = 'C'
             elif n in info.snames or n in hconst:
