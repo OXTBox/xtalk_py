@@ -54,3 +54,32 @@ keeps the array (before, it arrived empty: the sequencer's clip settings).
   script behavior: their "behavior" keys are listBehavior / backgroundBehavior / radioBehavior flags.
 - Done 27 Nov (x1-05): `it` after dispatch (handled / unhandled / passed) is set; `the long id` of a script-only
   stack loaded from a file now gives its path, as LiveCode does (LIVECODE_FACTS, 27 Nov).
+
+## 22 Dec 2026 (tg-06): 67 games
+
+| ok | errors | hang | black |
+|---|---|---|---|
+| 65 | 2 (Simple_Test2, demo: btn "Next Preset", left on the owner's word) | 0 | 0 |
+
+**The slow ones**, one game at a time on a quiet machine, 600 frames, frames a second:
+
+| Game | 26 Nov (4 at a time, no glow) | processor, now | graphics card, now |
+|---|---|---|---|
+| MeadowMarsh | 18.4 | 17.6 | 20.4 |
+| DeadDays | 20.6 | 19.8 | 25.4 |
+| VectorToss | 39.0 | 23.7 | 28.2 |
+| DotMaze | 16.3 | 24.8 | 33.1 |
+| SquadBuggy | 26.2 | 25.9 | 32.7 |
+| uDead | 39.9 | 26.9 | 33.7 |
+| BlockCityHustle | - | 35.2 | 55.2 |
+
+(his launch scripts use the graphics card: tools/gpu.sh; the survey uses the processor)
+- The game rules and the scene cost the same as on 26 Nov or less; the drawing costs more, because the glow (x1-09, 28 Nov)
+  is drawn now. With `gNeonOff` true uDead is at 41.0 again (VectorToss 33.2), with the lit pixels of 26 Nov.
+- The Games bench's own tests (bridge tests/*_bench_headless.txt) pass in Python: three gaps in the engine fixed (a made
+  stack's fileName, $NAME in arguments, focus in a stack that is not shown: LIVECODE_FACTS 22 Dec).
+- The survey on many games at once: `LP_NUM_THREADS=2` in front and `--jobs 6` (about 13 minutes); speeds from it mean nothing.
+- Through the Game Player (tools/play_xt.py, 720 frames): 65 of 67 too. Nine Ball (133 s) and Bank Shot Bounce (over 200 s) crawled:
+  with the mouse off the table their screen-to-table solver tried every start in vain, over 1000 projections a step, in LiveCode too
+  (20 ms a step there). Now the table's four corners answer (LIB_GAMES, XX.ByCorners): 0.5 ms; 17 and 15 s. The survey never saw it: it plays
+  with no mouse (gNoMouse).
