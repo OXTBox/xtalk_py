@@ -1038,6 +1038,13 @@ class StackRuntime:
     # ------------------------------------------------------------ fields: lines, scrolling
     def inherit(self, o, key):
         """a text or colour property: the object, its groups, card, stack, then the stack's effective value"""
+        m = o.steady()
+        v = m.get(('inherit', key), m)
+        if v is m:
+            v = m['inherit', key] = self._inherit(o, key)
+        return v
+
+    def _inherit(self, o, key):
         from .host import canon
         k = canon(key)
         x = o

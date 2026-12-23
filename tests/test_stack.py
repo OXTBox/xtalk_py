@@ -1152,6 +1152,18 @@ _r = _sub_rt('')
 _r.run('create field "L"\nput "aa" & cr & "bb" & cr & "cc" into field "L"\nset the listBehavior of field "L" to true\nselect line 3 of field "L"')
 check('select line 3 of a list field hilites it', _r.get('field "L"', 'hilitedLine'), '3')
 
+# names and order found through a memo (ISSUES 0046): every change must be seen
+_r = _sub_rt('')
+_r.run('create button "N1"\ncreate button "N2"')
+_seen = [_r.eval('there is a button "n1"')]
+_r.run('set the name of button "N1" to "N3"')
+_seen += [_r.eval('there is a button "N1"'), _r.eval('there is a button "N3"')]
+_r.run('set the name of button "N2" to "N3"\nset the width of button "N3" to 77\nset the layer of button "N3" to top')
+_seen += [_r.eval('the width of button "N3" <> 77'), _r.eval('the width of button (the number of buttons)')]     # the other one comes first now
+_r.run('delete button "N3"\ndelete button "N3"')
+_seen += [_r.eval('there is a button "N3"')]
+check('a renamed, moved or deleted control is found as it is now', _seen, ['true', 'false', 'true', 'true', '77', 'false'])
+
 print('\n%d of %d stack checks pass' % (N[0] - len(BAD), N[0]))
 sys.exit(1 if BAD else 0)
 

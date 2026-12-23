@@ -1,0 +1,6 @@
+# Stacks made for OXT-Beyond whose file name does not say so (.livecode). The Python window draws them with
+# OXT-Beyond's dark look, as it does every .oxtstack. One stack name a line. (XTALK_THEME=dark or =light in the
+# environment decides for any stack.) ISSUES 0051
+Vibecode3D_Launcher
+ComfyGames
+BitEditor

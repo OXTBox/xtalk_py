@@ -9,7 +9,7 @@ import math, os, re, subprocess, sys
 from ..host import Host
 from ..values import XtError, to_num, to_text
 from ..parser import tokenize, ORDINALS
-from .model import CONTROL_TYPES, to_xtalk, Obj, Props, regular_points
+from .model import CHANGES, CONTROL_TYPES, to_xtalk, Obj, Props, regular_points
 from . import styled
 
 TYPE = {'button': 'button', 'btn': 'button', 'field': 'field', 'fld': 'field', 'graphic': 'graphic',
@@ -317,12 +317,14 @@ class StackHost(Host):
                 if card is None:
                     return None
                 continue
-            pool = (group.flat() if group is not None else (card or st.current).flat())
-            if how == 'id':
+            holder = group if group is not None else (card or st.current)
+            if how == 'name':
+                target = holder.named(kind, val)
+            elif how == 'id':
                 o = st.ids.get(val)
                 target = o if o is not None and o.type in CONTROL_TYPES and (kind == 'control' or o.type == kind) else None
             else:
-                target = self._pick([o for o in pool if kind == 'control' or o.type == kind], how, val)
+                target = self._pick([o for o in holder.flat() if kind == 'control' or o.type == kind], how, val)
             if target is None:
                 return None
             if target.type == 'group':
@@ -812,7 +814,21 @@ class StackHost(Host):
             return str(max(0, len(rows) * rt.line_height(o, size) - 8 + mt + mb))
         return str(int(round(max((rt.text_width(o, a, b) for _, a, b in rows), default=0))) + ml + mr)
 
+    # looked up for every object of every frame, and nothing but its properties and the defaults decide them
+    STEADY = frozenset("""style opaque showborder margins vscrollbar scrollbarwidth fixedlineheight textfont textstyle textsize
+        textalign textheight visible filled linesize disabled listbehavior locktext dontwrap traversalon blendlevel threed
+        showname menumode""".split())
+
     def obj_prop(self, o, p):
+        if p in self.STEADY:
+            m = o.steady()
+            v = m.get(p)
+            if v is None:
+                v = m[p] = self._obj_prop(o, p)
+            return v
+        return self._obj_prop(o, p)
+
+    def _obj_prop(self, o, p):
         if p in ('behavior', 'parentscript'):
             return self.rt.behavior_text(o)
         r = o.rect
@@ -983,6 +999,7 @@ class StackHost(Host):
             return
         if p == 'custompropertyset':
             o.cps = str(value)
+            CHANGES[0] += 1
             return
         if p in ('filename', 'effective filename') and o.type == 'stack':
             # the file a stack would be saved in; it need not exist. Its long id follows (measured 22 Dec in OXT-Beyond,
@@ -1069,6 +1086,8 @@ class StackHost(Host):
         d = self.custom_of(o, create=True)
         ck = next((k for k in d if k.lower() == p), prop)
         d[ck] = value
+        if p in self.STEADY:                   # a stack without type defaults keeps even these here: remembered answers go
+            CHANGES[0] += 1
 
     # ------------------------------------------------------------ styled text (styled.py)
     def put_text(self, desc, v, mode):
