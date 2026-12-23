@@ -220,6 +220,9 @@ def remember_scale(stack_name, s):
     remember_window(stack_name, scale=s)
 
 
+_RGB = {}            # colour text -> (red, green, blue)
+
+
 def colour(v, default=None):
     """a LiveCode colour (r,g,b text, [r,g,b], name or #hex) -> rl.Color, or default"""
     if isinstance(default, tuple):
@@ -228,6 +231,8 @@ def colour(v, default=None):
         return default
     if isinstance(v, (list, tuple)):
         rgb = v
+    elif v in _RGB:
+        rgb = _RGB[v]
     else:
         t = str(v).strip().lower()
         if t.startswith('#') and len(t) == 7:
@@ -238,6 +243,8 @@ def colour(v, default=None):
             rgb = NAMES.get(t.replace(' ', ''))
             if rgb is None:
                 return default
+        if len(_RGB) < 5000:
+            _RGB[v] = rgb
     return rl.Color(int(rgb[0]), int(rgb[1]), int(rgb[2]), 255)
 
 
@@ -624,7 +631,7 @@ class View:
         `set the screenMouseLoc` can put back in the middle. Under WSL a program may not move the real pointer,
         so this is the only way a mouse-look game works. The cursor back / lockCursor false lets it go."""
         rt = self.rt
-        hide = str(rt.props.get('cursor', '')).lower() == 'none'
+        hide = str(rt.props.get('cursor', '')).lower() in ('none', '0')      # the constant none is 0
         locked = str(rt.props.get('lockcursor', '')).lower() == 'true'
         if not locked:
             self.warped = None
@@ -677,6 +684,14 @@ class View:
         """the font for o's text, or for a styled run st (its face and bold/italic over the field's). Its letters
         are made at twice the size, enough to stay sharp up to a scale of 1.5; drawn bigger than that, a bigger
         set is made for drawing (measuring keeps the first, so the text wraps the same at every scale)"""
+        m = o.steady()
+        k = (id(self), size, drawn, st)
+        f = m.get(k)
+        if f is None:
+            f = m[k] = self._font(o, size, st, drawn)
+        return f
+
+    def _font(self, o, size, st, drawn):
         face = (st[1] if st and st[1] else None) or self.prop(o, 'textfont') or self.inherit(o, 'textFont') or ''
         flags = st[0] if st and st[0] else styled.flags_of(self.prop(o, 'textstyle') or self.inherit(o, 'textStyle') or '')
         face = str(face).lower().strip()
@@ -709,22 +724,7 @@ class View:
         return self.fonts[key]
 
     def inherit(self, o, key):
-        """a text or colour property: the object, its groups, card, stack, then the stack's effective value"""
-        k = canon(key)
-        x = o
-        while x is not None:
-            for pk in x.props.keys_for(k):
-                v = x.props[pk]
-                if v != '':
-                    return v
-            x = x.parent if x.type != 'card' else x.stack
-            if x is not None and x.type == 'stack':
-                for pk in x.props.keys_for(k):
-                    v = x.props[pk]
-                    if v != '':
-                        return v
-                return next((v for ek, v in x.effective.items() if canon(ek) == k), None)
-        return None
+        return self.rt.inherit(o, key)
 
     SEGOE_UP = 1.079              # Segoe UI's ascent
 
@@ -996,7 +996,8 @@ class View:
             self.text(o, label, rc.x + 20, rc.y + (rc.height - self.size(o) * 4 / 3) / 2, fg)
             return
         if style != 'transparent':
-            base = colour(self.inherit(o, 'backgroundColor'), rl.Color(225, 225, 225, 255))
+            plain = rl.Color(32, 32, 32, 255) if self.dark(o) else rl.Color(225, 225, 225, 255)
+            base = colour(self.own_back(o) if style == 'standard' else self.inherit(o, 'backgroundColor'), plain)
             if lit:
                 base = colour(self.inherit(o, 'hiliteColor'), rl.Color(204, 228, 247, 255))
             rnd = 0.3 if style == 'roundrect' else 0.08 if style == 'standard' else 0
@@ -1012,12 +1013,18 @@ class View:
         x = rc.x + (rc.width - tw) / 2 if al == 'center' else rc.x + 4 if al == 'left' else rc.x + rc.width - tw - 4
         self.text(o, label, x, rc.y + (rc.height - self.size(o) * 4 / 3) / 2, fg)
 
+    def dark(self, o):
+        return getattr(o.stack, 'theme', '') == 'oxt-dark'
+
+    def own_back(self, o):
+        """the backgroundColor set on the object itself, or None. A field and a standard button do not take the stack's,
+        card's or group's: without their own they have the theme's (pixels measured 22 Dec in 9.6.3 and OXT-Beyond)"""
+        return next((o.props[k] for k in o.props.keys_for('backgroundcolor') if o.props[k] not in (None, '')), None)
+
     def draw_field(self, o):
         rc = self.rect(o)
         if self.on(o, 'opaque'):
-            own = o.props.get('backgroundColor') not in (None, '')
-            dark = getattr(o.stack, 'theme', '') == 'oxt-dark'    # OXT's dark theme: fields dark too
-            rl.draw_rectangle_rec(rc, colour(self.inherit(o, 'backgroundColor'), rl.WHITE) if (own or dark) else rl.WHITE)
+            rl.draw_rectangle_rec(rc, colour(self.own_back(o), rl.Color(32, 32, 32, 255) if self.dark(o) else rl.WHITE))
         if self.on(o, 'showBorder'):
             rl.draw_rectangle_lines_ex(rc, 1, colour(self.inherit(o, 'borderColor'), rl.Color(130, 135, 144, 255)))
         rt = self.rt
@@ -1061,7 +1068,7 @@ class View:
         rl.end_scissor_mode()
         if sbw:
             tr = rl.Rectangle(rc.x + rc.width - sbw - 1, rc.y + 1, sbw, rc.height - 2)
-            rl.draw_rectangle_rec(tr, rl.Color(240, 240, 240, 255))
+            rl.draw_rectangle_rec(tr, rl.Color(23, 23, 23, 255) if self.dark(o) else rl.Color(240, 240, 240, 255))
             total = max(1, len(rows) * lh + m)
             if total > rc.height:
                 th = max(12, tr.height * rc.height / total)

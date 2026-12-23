@@ -633,7 +633,7 @@ livecode/livecode; the rest from the IDE, libraries and extensions. Decoded copi
 A script: `command setIt / put 42 into sShared / end setIt`, `function readEarly / return sShared / end`, then
 `local sShared`, then `function readLate / return sShared / end`. After `send "setIt"`: readEarly answers `sShared`
 (its own unset variable: the literal), readLate answers empty. So a handler above the declaration never sees the
-script local; setIt's 42 went into its own handler variable. xtalk_py shares it script-wide (ISSUES 0037).
+script local; setIt's 42 went into its own handler variable. xtalk_py does the same since 22 Dec (see the end of this file).
 
 ## binaryEncode "f*" encodes ONE number (measured 2 Dec 2026, 9.6.3 server)
 `length(binaryEncode("f*", 1, 2, 3))` is 4 (one float, not three, although the dictionary says `*` encodes the rest
@@ -748,3 +748,36 @@ Measured in OXT-Beyond and the 9.6.3 server (oxt_headless.py --engine both); the
 | `focus on field "zf"` / `select after char 4 of field "zf"` in an invisible stack (mode 1) | the focusedObject stays empty; the selectedChunk = `char 5 to 4 of field 1` (here: empty) |
 | `T.Show $HOME & "/a", 1`, `dispatch "X" to me with $HOME & "/b"` | `$HOME` starts an expression there as anywhere |
 | `put "zz" into $NAME` (also after, add) | sets the environment variable, shell() sees it. Not built here: "can't put into that" |
+
+## Measured for the open tickets (22 Dec 2026, tg-07)
+
+9.6.3 server and OXT-Beyond (oxt_headless.py --engine both, the same answers in both) unless said; clicks and pixels in 9.6.3 on
+Windows (`lcmcp --standalone run --server`, a small stack off the screen: `go stack` first, then `click at` works).
+
+**Declared below a handler** (0037): a `constant` is hidden from the handlers above it too, like `local` and `global`. A handler
+above that NAMES the word has a variable of its own (`do` in it uses that one); one that does not name it still reaches the
+script local through `value("sX")`.
+
+**Constants** (0035): arrow 29, busy 6, clock 14, cross 7, hand 28, help 15, ibeam 9, none 0, plus 13, watch 14, scrollbarfactor
+65535, end and endoffile = eof (character 4), infinity `inf`. done, down, left, right, up read as their own word. The TEXTS inf,
+infinity, nan (any case, + or - before them) are numbers too: `"inf" is a number` true, `"infinity"+1` = inf, infinity is an
+integer true, infinity > 5 true, infinity = infinity true. `infinity*0` is a "not a number": `-nan(ind)` on Windows, ours `nan`.
+
+**Where a click hits** (0058; controlAtLoc and within() agree): on a graphic `filled` and `opaque` are ONE setting. Filled: its
+shape. Unfilled: only its line, lineSize wide, inside the rect (rectangle, roundrect: lineSize 0 = nowhere; oval: lineSize + 2
+on the left and top); a polygon, curve or line within sqrt(15 + (lineSize div 2)^2) pixels of the line. A polygon without points:
+its whole rect. A label, blendLevel 100, a transparent field, button or image: no difference. A disabled control is not there at
+all: the click goes to what lies behind. Not copied: from lineSize 10 on, a big polygon is hit far from its line at some
+places (looks like a number overflowing in the engine). Not measured: `regular` graphics (no answer without a screen).
+A polygon's rect grows by its line (points 200..600, lineSize 1: 199,199,601,601; 4: 197,197,603,603). Ours does not yet (ISSUES 0086).
+
+**selectionChanged** (0028, 9.6.3 on Windows): comes on the release, before mouseUp. List field: mouseDown, selectionChanged,
+mouseUp, also for the line already chosen, also with traversalOn false; below the last line only mouseDown, mouseRelease, and the
+hilite stays. Unlocked field: openField, selectionChanged, no mouseDown or mouseUp. Locked field: mouseDown, selectionChanged,
+mouseUp; with traversalOn false no selectionChanged. A mouseDown that hides the field: mouseRelease, no selectionChanged. Set by a
+script (`set the hilitedLine`, `select line 3`): none. `select line 3 of field` hilites it in a list field. Not copied: a drag over a
+list field chose lines 1,2,3 without multipleHilites. Not measured: the arrow keys.
+
+**Colours without a colour of their own** (0051, pixels): a field, its scrollbar and a standard button do NOT take the colour of
+the stack, card or group (though `the effective backgroundColor` says so): 9.6.3 on Windows 255, 240, 225 grey; OXT-Beyond's dark
+look 32, 23, 32. An opaque or menu button does take the stack's.

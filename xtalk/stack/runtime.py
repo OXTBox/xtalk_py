@@ -852,16 +852,24 @@ class StackRuntime:
         v = self.host.obj_prop(o, 'visible')
         return v != 'false'
 
-    def control_at(self, x, y):
-        """the topmost visible control under the point (layer order, a group's children above it)"""
-        hit = None
-        for o in self.default_stack.current.flat():
+    def control_at(self, x, y, card=None):
+        """the topmost visible control under the point (layer order, a group's children above it). An unfilled graphic
+        is there only on its line, a disabled control not at all: the click goes to what lies behind (ISSUES 0058)"""
+        for o in reversed(list((card or self.default_stack.current).flat())):
             if o.type == 'group':
                 continue
             l, t, r, b = o.rect
-            if l <= x < r and t <= y < b and self._shown(o):
-                hit = o
-        return hit
+            if l - 20 <= x < r + 20 and t - 20 <= y < b + 20 and self.host.hit(o, x, y) and self._shown(o) \
+                    and not self._disabled(o):
+                return o
+        return None
+
+    def _disabled(self, o):
+        while o is not None and o.type not in ('card', 'stack'):
+            if self.host.obj_prop(o, 'disabled') == 'true':
+                return True
+            o = o.parent
+        return False
 
     def _shown(self, o):
         while o is not None and o.type not in ('card', 'stack'):
@@ -900,7 +908,8 @@ class StackRuntime:
                 self.sel_drag = o                    # moving with the button held selects (mouse_move)
             if self.host.obj_prop(o, 'listbehavior') == 'true' and self.host.obj_prop(o, 'disabled') != 'true':
                 n = self.field_line_at(o, y)     # the line is hilited before mouseDown (the owner's scripts read it there)
-                o.props['hilitedLines'] = str(n) if n else ''
+                if n:                            # below the last line the hilite stays as it was (measured 22 Dec)
+                    o.props['hilitedLines'] = str(n)
                 self.changed = True
                 if self.host.obj_prop(o, 'traversalon') != 'false' and self.focused is not o:
                     self.set_focus(None)         # a list field takes the focus (its arrow keys move the hilite)
@@ -911,6 +920,8 @@ class StackRuntime:
         if o.type == 'scrollbar' and self.host.obj_prop(o, 'disabled') != 'true':
             self.thumb_drag = o
             self.set_thumb_at(o, x, y)
+        if self.editable(o):                     # an unlocked field gets no mouseDown / mouseUp (measured 26 Nov, 22 Dec)
+            return o
         self.message(o, 'mouseDoubleDown' if self.double else 'mouseDown', [str(button)])
         if o.type == 'button' and self.host.obj_prop(o, 'style') == 'menu' and self.visible(o) \
                 and self.host.obj_prop(o, 'menumode') in ('option', 'pulldown', 'combobox') \
@@ -956,8 +967,24 @@ class StackRuntime:
             return g
         o = self.control_at(x, y) or self.default_stack.current
         if down_on is not None and o is not down_on:
-            self.message(down_on, 'mouseRelease', [str(button)])
+            if self.editable(down_on):     # a drag that ends outside: no mouseRelease either (not measured)
+                self.message(down_on, 'selectionChanged', [])
+            else:
+                self.message(down_on, 'mouseRelease', [str(button)])
             return o
+        if o.type == 'field' and button == 1 and self.host.obj_prop(o, 'disabled') != 'true':
+            # selectionChanged comes on the release, before mouseUp, for the same line too (ISSUES 0028, measured 22 Dec
+            # in LiveCode 9.6.3 with `click at`): a list field, an unlocked field, a locked one that takes the focus
+            if self.host.obj_prop(o, 'listbehavior') == 'true':
+                if not self.field_line_at(o, y):          # below the last line: only mouseRelease
+                    self.message(o, 'mouseRelease', [str(button)])
+                    return o
+                self.message(o, 'selectionChanged', [])
+            elif self.editable(o):
+                self.message(o, 'selectionChanged', [])
+                return o
+            elif self.host.obj_prop(o, 'traversalon') != 'false':
+                self.message(o, 'selectionChanged', [])
         if o.type == 'button':
             self._auto_hilite(o)
         if o.type == 'field' and button == 1 and not self.double:
@@ -1011,6 +1038,13 @@ class StackRuntime:
     # ------------------------------------------------------------ fields: lines, scrolling
     def inherit(self, o, key):
         """a text or colour property: the object, its groups, card, stack, then the stack's effective value"""
+        m = o.steady()
+        v = m.get(('inherit', key), m)
+        if v is m:
+            v = m['inherit', key] = self._inherit(o, key)
+        return v
+
+    def _inherit(self, o, key):
         from .host import canon
         k = canon(key)
         x = o

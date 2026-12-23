@@ -1,0 +1,73 @@
+filled set true -> opaque true
+opaque set false -> filled false
+polygon ls 0: 0 1 2 3
+polygon ls 1: -1 0 1 2 3
+polygon ls 2: -2 -1 0 1 2 3 4
+polygon ls 3: -2 -1 0 1 2 3 4
+polygon ls 4: -3 -2 -1 0 1 2 3 4
+polygon ls 5: -3 -2 -1 0 1 2 3 4
+polygon ls 8: -5 -4 -3 -2 -1 0 1 2 3 4 5
+polygon ls 10: -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6
+polygon ls 12: -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7
+polygon ls 16: -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8
+diagonal ls 0: -5 -4 -3 -2 -1 0 1 2 3 4 5
+diagonal ls 1: -5 -4 -3 -2 -1 0 1 2 3 4 5
+diagonal ls 2: -5 -4 -3 -2 -1 0 1 2 3 4 5
+diagonal ls 3: -5 -4 -3 -2 -1 0 1 2 3 4 5
+diagonal ls 4: -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6
+diagonal ls 5: -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6
+diagonal ls 8: -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7
+diagonal ls 10: -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8
+diagonal ls 12: -10 -9 -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8 9 10
+diagonal ls 16: -12 -11 -10 -9 -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8 9 10 11 12
+line ls 0: -5 -4 -3 -2 -1 0 1 2 3 4 5
+line ls 1: -5 -4 -3 -2 -1 0 1 2 3 4 5
+line ls 2: -5 -4 -3 -2 -1 0 1 2 3 4 5
+line ls 3: -5 -4 -3 -2 -1 0 1 2 3 4 5
+line ls 4: -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6
+line ls 5: -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6
+line ls 8: -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7
+line ls 10: -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8
+line ls 12: -10 -9 -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8 9 10
+line ls 16: -12 -11 -10 -9 -8 -7 -6 -5 -4 -3 -2 -1 0 1 2 3 4 5 6 7 8 9 10 11 12
+oval ls 0: 1 2
+oval ls 1: 1 2 3
+oval ls 2: 1 2 3 4
+oval ls 3: 1 2 3 4 5
+oval ls 4: 1 2 3 4 5 6
+oval ls 5: 1 2 3 4 5 6 7
+oval ls 8: 1 2 3 4 5 6 7 8 9 10
+oval ls 10: 1 2 3 4 5 6 7 8 9 10 11 12
+oval ls 12: 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+oval ls 16: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+rectangle ls 0:
+rectangle ls 1: 0
+rectangle ls 2: 0 1
+rectangle ls 3: 0 1 2
+rectangle ls 4: 0 1 2 3
+rectangle ls 5: 0 1 2 3 4
+rectangle ls 8: 0 1 2 3 4 5 6 7
+rectangle ls 10: 0 1 2 3 4 5 6 7 8 9
+rectangle ls 12: 0 1 2 3 4 5 6 7 8 9 10 11
+rectangle ls 16: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+roundrect ls 0:
+roundrect ls 1: 0
+roundrect ls 2: 0 1
+roundrect ls 3: 0 1 2
+roundrect ls 4: 0 1 2 3
+roundrect ls 5: 0 1 2 3 4
+roundrect ls 8: 0 1 2 3 4 5 6 7
+roundrect ls 10: 0 1 2 3 4 5 6 7 8 9
+roundrect ls 12: 0 1 2 3 4 5 6 7 8 9 10 11
+roundrect ls 16: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+plain  / control 1
+label  / control 1
+showname  / control 1
+disabled  / 
+blend100  / control 1
+filledblend100 control 1 / control 1
+nopoints control 1 / control 1
+field not opaque: control 1
+button transparent: control 1
+button disabled: 
+image empty: control 1

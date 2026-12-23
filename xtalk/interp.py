@@ -12,7 +12,10 @@ CLOCK = [None]
 CONST = {'empty': '', 'true': 'true', 'false': 'false', 'space': ' ', 'comma': ',', 'return': '\n', 'cr': '\n',
          'lf': '\n', 'crlf': '\r\n', 'linefeed': '\n', 'eof': '\x04', 'quote': '"', 'tab': '\t', 'pi': numstr(math.pi), 'colon': ':',
          'slash': '/', 'backslash': '\\', 'null': '\0', 'formfeed': '\f', 'zero': '0', 'one': '1', 'two': '2',
-         'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9', 'ten': '10'}
+         'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9', 'ten': '10',
+         'arrow': '29', 'busy': '6', 'clock': '14', 'cross': '7', 'end': '\x04', 'endoffile': '\x04', 'hand': '28',
+         'help': '15', 'ibeam': '9', 'infinity': numstr(math.inf), 'none': '0', 'plus': '13',
+         'scrollbarfactor': '65535', 'watch': '14'}     # (ISSUES 0035, measured 22 Dec)
 
 
 class Return(Exception):
@@ -29,14 +32,20 @@ class Thrown(Exception):
         self.v = v
 
 
+_NONE = frozenset()
+
+
 class Frame:
     def __init__(self, args):
         self.vars = {}
         self.globals = set()
         self.args = args
+        self.below = _NONE      # script locals declared below this handler that it names: its own variables here
 
 
 def rnd_half_away(x, places=0):
+    if math.isinf(x):
+        return x                       # round(infinity) = inf (measured 22 Dec)
     f = 10 ** places
     y = abs(x) * f
     r = math.floor(y + 0.5)
@@ -148,6 +157,7 @@ class Interp:
         self.G = {}                     # global variables
         self.S = {}                     # script-level locals and constants (shared by all handlers)
         self.SG = {}                    # handler name -> the script-level globals declared above it
+        self.SB = {}                    # handler name -> script locals / constants declared below it that it names
         self._sgc = {}                  # handler name as called -> (SG entry, params, globals it declares)
         self.host = Host()
         self.props = {'itemdelimiter': ',', 'linedelimiter': '\n', 'numberformat': '0.######',
@@ -167,6 +177,10 @@ class Interp:
         top = h.pop('#top', [])
         self.load_errors = h.pop('#errors', [])
         self.SG.update(h.pop('#sglobals', {}))
+        below = h.pop('#sbelow', {})
+        for k in h:
+            self.SB.pop(k, None)
+        self.SB.update(below)
         self.handlers.update(h)
         fr = Frame([])
         for st in top:                  # script-level local / global / constant lines
@@ -218,6 +232,8 @@ class Interp:
             self.depth = 0
             raise XtError('handler: stack overflow')
         fr = Frame(args)
+        if self.SB:
+            fr.below = self.SB.get(name.lower(), _NONE)
         P = self.props                         # itemDel, lineDel, numberFormat belong to the handler: each one
         saved = (P['itemdelimiter'], P['linedelimiter'], P['numberformat'], NUMBER_FORMAT[0],   # starts at the
                  P.get('casesensitive', 'false'), CASE[0])                               # defaults; a change
@@ -258,7 +274,7 @@ class Interp:
             return self.G.get(n, '')
         if n in fr.vars:
             return fr.vars[n]
-        if n in self.S:
+        if n in self.S and n not in fr.below:
             return self.S[n]
         return name                      # an unset variable is its own name
 
@@ -266,7 +282,7 @@ class Interp:
         n = name.lower()
         if n in fr.globals:
             self.G[n] = v
-        elif n not in fr.vars and n in self.S:
+        elif n not in fr.vars and n in self.S and n not in fr.below:
             self.S[n] = v
         else:
             fr.vars[n] = v
@@ -334,7 +350,7 @@ class Interp:
 
     def undefined(self, fr, name):
         n = name.lower()
-        return n not in fr.vars and n not in fr.globals and n not in self.S
+        return n not in fr.vars and n not in fr.globals and (n not in self.S or n in fr.below)
 
     def delete_var(self, fr, name):
         """delete variable / local / global x: a handler variable goes; a script local or a global is
@@ -344,7 +360,7 @@ class Interp:
             fr.vars.pop(n)
         elif n in fr.globals:
             self.G[n] = ''
-        elif n in self.S:
+        elif n in self.S and n not in fr.below:
             self.S[n] = ''
 
     def x_delete(self, st, fr):
@@ -787,7 +803,7 @@ class Interp:
 
     def getvar_arr(self, fr, name):
         n = name.lower()
-        v = (self.G if n in fr.globals else (self.S if n not in fr.vars and n in self.S else fr.vars)).get(n)
+        v = (self.G if n in fr.globals else (self.S if n not in fr.vars and n in self.S and n not in fr.below else fr.vars)).get(n)
         return v if isinstance(v, dict) else None
 
     def key(self, keys, fr):
@@ -856,7 +872,7 @@ class Interp:
 
     def put_idx(self, fr, name, keys, value, mode='into'):
         n = name.lower()
-        store = self.G if n in fr.globals else (self.S if n not in fr.vars and n in self.S else fr.vars)
+        store = self.G if n in fr.globals else (self.S if n not in fr.vars and n in self.S and n not in fr.below else fr.vars)
         arr = store.get(n)
         if not isinstance(arr, dict):
             arr = XtArray()
@@ -1092,7 +1108,9 @@ class Interp:
         if t == 'number':
             return 'true' if is_numeric_text(v) else 'false'
         if t == 'integer':
-            return 'true' if is_numeric_text(v) and float(v) == int(float(v)) and 'e' not in v.lower() and '.' not in v else 'false'
+            if is_numeric_text(v) and math.isinf(float(v)):
+                return 'true'                        # infinity is an integer (measured 22 Dec)
+            return 'true' if is_numeric_text(v) and float(v).is_integer() and 'e' not in v.lower() and '.' not in v else 'false'
         if t == 'boolean':
             return 'true' if v in ('true', 'false') else 'false'
         if t in ('color', 'colour'):              # a name, #RGB, #RRGGBB or three numbers of any size (measured 20 Dec)
@@ -1332,7 +1350,8 @@ def f_bytetonum(it, fr, c):
     return str(ord(c[0]) % 256) if c else '0'
 
 def f_trunc(it, fr, x):
-    return numstr(math.trunc(_n(x)))
+    x = _n(x)
+    return numstr(x if math.isinf(x) else math.trunc(x))
 
 def f_matheq(fn):
     return lambda it, fr, *a: numstr(fn(*[float(_n(x)) for x in a]))
@@ -1584,6 +1603,7 @@ BUILTINS = {
     'folders': lambda it, fr, *a: it.host.list_dir('folders', _t(a[0]) if a else None) if hasattr(it.host, 'list_dir') else '',
     'localloc': f_localloc,
     'within': lambda it, fr, o, p: it.host.within(_t(o), _t(p)),
+    'controlatloc': lambda it, fr, p: it.host.control_at_loc(_t(p)),
     'measuretext': lambda it, fr, s, o, m='': it.host.measure_text(_t(s), _t(o), _t(m)),
     'shell': lambda it, fr, c: it.host.shell(_t(c)),
     'matchtext': lambda it, fr, s_, p_, *r: 'true' if _re_search(p_, s_) else 'false',

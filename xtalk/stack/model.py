@@ -64,6 +64,9 @@ def regular_points(rect, sides, angle):
 OXT_DARK = {'foregroundColor': '255,255,255', 'backgroundColor': '32,32,32', 'hiliteColor': '0,120,215'}
 
 
+CHANGES = [0]          # counts every change of any property: what is remembered about properties holds while it stands still
+
+
 class Props(dict):
     """an object's properties (harvest names, any case) with an index: keys_for(canonical name) -> the keys
     that mean it, in order, so a lookup is one step, not a walk over every property (a frame asks often)"""
@@ -71,6 +74,7 @@ class Props(dict):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._idx = None
+        CHANGES[0] += 1
 
     def keys_for(self, cp):
         idx = self._idx
@@ -85,36 +89,111 @@ class Props(dict):
     def __setitem__(self, k, v):
         if k not in self:
             self._idx = None
+        elif type(v) is str and v == self[k]:
+            return                                # the same text again: nothing changes (a list may have changed in place)
+        CHANGES[0] += 1
         super().__setitem__(k, v)
 
     def __delitem__(self, k):
         self._idx = None
+        CHANGES[0] += 1
         super().__delitem__(k)
 
     def pop(self, *a):
         self._idx = None
+        CHANGES[0] += 1
         return super().pop(*a)
 
     def popitem(self):
         self._idx = None
+        CHANGES[0] += 1
         return super().popitem()
 
     def clear(self):
         self._idx = None
+        CHANGES[0] += 1
         super().clear()
 
     def update(self, *a, **kw):
         self._idx = None
+        CHANGES[0] += 1
         super().update(*a, **kw)
 
     def setdefault(self, k, v=None):
         if k not in self:
             self._idx = None
+            CHANGES[0] += 1
         return super().setdefault(k, v)
+
+
+TREE = [0]             # counts every change of what is in what, its order and its names
+
+
+class Kids(list):
+    """the children of a stack, card or group: every change is counted (TREE)"""
+
+
+def _counted(m):
+    def f(self, *a, **kw):
+        TREE[0] += 1
+        return m(self, *a, **kw)
+    return f
+
+
+for _m in ('append', 'extend', 'insert', 'remove', 'pop', 'clear', 'sort', 'reverse', '__setitem__', '__delitem__', '__iadd__'):
+    setattr(Kids, _m, _counted(getattr(list, _m)))
 
 
 class Obj:
     """a stack, card or control"""
+
+    @property
+    def children(self):
+        return self._children
+
+    @children.setter
+    def children(self, v):
+        TREE[0] += 1
+        self._children = Kids(v)
+
+    @property
+    def name(self):
+        return self._name
+
+    @name.setter
+    def name(self, v):
+        TREE[0] += 1
+        self._name = v
+
+    _tree = (-1, None, None)
+
+    def tree(self):
+        """(TREE, the controls in layer order, {(type or 'control', lower-case name): the first so named})"""
+        t = self._tree
+        if t[0] != TREE[0]:
+            out = []
+            for c in self._children:
+                out.append(c)
+                if c.type == 'group':
+                    out.extend(c.tree()[1])
+            t = self._tree = (TREE[0], out, {})
+        return t
+
+    def named(self, kind, name):
+        """the first control of that type ('control': any) and name, as LiveCode finds it (None: none)"""
+        t = self.tree()
+        k = (kind, name.lower())
+        if k not in t[2]:
+            t[2][k] = next((o for o in t[1] if (kind == 'control' or o.type == kind) and str(o._name).lower() == k[1]), None)
+        return t[2][k]
+
+    def steady(self):
+        """answers remembered about this object, forgotten at any change of any property, or of what is in what
+        (a colour or font may come from the group, card or stack around it) (ISSUES 0046)"""
+        m = self._memo
+        if m[0] != CHANGES[0] or m[1] != TREE[0]:
+            m = self._memo = (CHANGES[0], TREE[0], {})
+        return m[2]
 
     def __init__(self, kind, node, stack=None, parent=None):
         self.type = kind
@@ -142,6 +221,7 @@ class Obj:
     # card (direct_tex, a raylib texture drawn as it is) and the text of its pixels is made only when someone
     # reads them (pixels_from: a function giving that text). Setting imageData ends direct drawing.
     _imagedata = None
+    _memo = (-1, None)          # what was looked up since the last change of a property (steady)
     pixels_from = None
     direct_tex = None
 
@@ -184,12 +264,7 @@ class Obj:
 
     def flat(self):
         """controls in layer order, a group's children right after the group"""
-        out = []
-        for c in self.children:
-            out.append(c)
-            if c.type == 'group':
-                out.extend(c.flat())
-        return out
+        return list(self.tree()[1])
 
     # ---- geometry
     @property
@@ -282,6 +357,20 @@ class Stack(Obj):
         return idx.get(prop, (None, None))
 
 
+def oxt_look(source, name):
+    """does OXT-Beyond's dark look belong to this stack? its file ending, data/oxt_stacks.txt, or XTALK_THEME"""
+    theme = os.environ.get('XTALK_THEME', '').lower()
+    if theme in ('dark', 'light'):
+        return theme == 'dark'
+    if source.lower().endswith('.oxtstack'):
+        return True
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'oxt_stacks.txt'), encoding='utf-8') as f:
+            return name.lower() in [x.strip().lower() for x in f if x.strip() and not x.startswith('#')]
+    except OSError:
+        return False
+
+
 class Harvest:
     """a harvest folder: the mainstack and its substacks"""
 
@@ -297,7 +386,7 @@ class Harvest:
         for s in self.stacks:
             s.mainstack = self.main
         self.errors = self.manifest.get('errors', [])
-        if str(self.manifest.get('sourceFile', '')).lower().endswith('.oxtstack'):
+        if oxt_look(str(self.manifest.get('sourceFile', '')), self.main.name if self.main else ''):
             for s in self.stacks:              # made in OXT-Beyond: its dark theme where the stack sets no colour
                 s.effective.update(OXT_DARK)   # (the harvest ran in LiveCode 9.6.3: black on black)
                 s.theme = 'oxt-dark'

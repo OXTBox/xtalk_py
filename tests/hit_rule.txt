@@ -1,0 +1,67 @@
+-- Where a click hits (ISSUES 0058). Asked of LiveCode 9.6.3 and OXT-Beyond 22 Dec 2026 (OXT-BEYOND/tests/oxt_headless.py
+-- --engine both): the same answers, in hit_rule_want.txt. tests/test_stack.py runs it in Python.
+local tSt, tL, tD, tRow, tK, tP
+create invisible stack "zzhit"
+set the rect of stack "zzhit" to 0,0,900,900
+set the defaultStack to "zzhit"
+create graphic "G"
+set the filled of graphic "G" to true
+put "filled set true -> opaque" && the opaque of graphic "G" & return after tLog
+set the opaque of graphic "G" to false
+put "opaque set false -> filled" && the filled of graphic "G" & return after tLog
+repeat for each item tSt in "polygon,diagonal,line,oval,rectangle,roundrect"
+  if tSt is "diagonal" then set the style of graphic "G" to "polygon"
+  else set the style of graphic "G" to tSt
+  repeat for each item tL in "0,1,2,3,4,5,8,10,12,16"
+    set the lineSize of graphic "G" to tL
+    if tSt is "polygon" then set the points of graphic "G" to "200,200" & cr & "600,200" & cr & "600,600" & cr & "200,600" & cr & "200,200"
+    if tSt is "diagonal" then set the points of graphic "G" to "200,200" & cr & "600,600" & cr & "200,600" & cr & "200,200"
+    if tSt is "line" then set the points of graphic "G" to "200,200" & cr & "600,600"
+    if tSt is among the items of "oval,rectangle,roundrect" then set the rect of graphic "G" to 200,200,600,600
+    put tSt && "ls" && tL & ":" into tRow
+    repeat with tD = -20 to 60
+      if tSt is among the items of "diagonal,line" then put (400 + tD) & "," & 400 into tK
+      else put 400 & "," & (200 + tD) into tK
+      if the controlAtLoc of tK is not empty then put " " & tD after tRow
+    end repeat
+    put tRow & return after tLog
+  end repeat
+end repeat
+set the lineSize of graphic "G" to 1
+set the style of graphic "G" to "rectangle"
+set the rect of graphic "G" to 100,100,200,200
+set the filled of graphic "G" to false
+repeat for each item tK in "plain,label,showname,disabled,blend100,filledblend100,nopoints"
+  if tK is "label" then set the label of graphic "G" to "HELLO WORLD"
+  if tK is "showname" then set the showName of graphic "G" to true
+  if tK is "disabled" then
+    set the filled of graphic "G" to true
+    set the disabled of graphic "G" to true
+  end if
+  if tK is "blend100" then
+    set the disabled of graphic "G" to false
+    set the filled of graphic "G" to false
+    set the blendLevel of graphic "G" to 100
+  end if
+  if tK is "filledblend100" then set the filled of graphic "G" to true
+  put tK && (the controlAtLoc of "150,150") && "/" && (the controlAtLoc of "100,150") & return after tLog
+end repeat
+delete graphic "G"
+create field "F"
+set the rect of field "F" to 100,100,200,200
+set the opaque of field "F" to false
+put "field not opaque:" && the controlAtLoc of "150,150" & return after tLog
+delete field "F"
+create button "B"
+set the rect of button "B" to 100,100,200,200
+set the style of button "B" to "transparent"
+put "button transparent:" && the controlAtLoc of "150,150" & return after tLog
+set the disabled of button "B" to true
+put "button disabled:" && the controlAtLoc of "150,150" & return after tLog
+delete button "B"
+create image "I"
+set the rect of image "I" to 100,100,200,200
+put "image empty:" && the controlAtLoc of "150,150" & return after tLog
+delete image "I"
+delete stack "zzhit"
+return tLog

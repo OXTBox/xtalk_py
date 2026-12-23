@@ -9,7 +9,7 @@ import math, os, re, subprocess, sys
 from ..host import Host
 from ..values import XtError, to_num, to_text
 from ..parser import tokenize, ORDINALS
-from .model import CONTROL_TYPES, to_xtalk, Obj, Props, regular_points
+from .model import CHANGES, CONTROL_TYPES, to_xtalk, Obj, Props, regular_points
 from . import styled
 
 TYPE = {'button': 'button', 'btn': 'button', 'field': 'field', 'fld': 'field', 'graphic': 'graphic',
@@ -317,12 +317,14 @@ class StackHost(Host):
                 if card is None:
                     return None
                 continue
-            pool = (group.flat() if group is not None else (card or st.current).flat())
-            if how == 'id':
+            holder = group if group is not None else (card or st.current)
+            if how == 'name':
+                target = holder.named(kind, val)
+            elif how == 'id':
                 o = st.ids.get(val)
                 target = o if o is not None and o.type in CONTROL_TYPES and (kind == 'control' or o.type == kind) else None
             else:
-                target = self._pick([o for o in pool if kind == 'control' or o.type == kind], how, val)
+                target = self._pick([o for o in holder.flat() if kind == 'control' or o.type == kind], how, val)
             if target is None:
                 return None
             if target.type == 'group':
@@ -386,6 +388,12 @@ class StackHost(Host):
             return
         o = self.resolve(desc)
         if o.type != 'field':
+            return
+        if self.obj_prop(o, 'listbehavior') == 'true' and mode not in ('before', 'after') and (s, e) != (0, 0):
+            a = o.text.count('\n', 0, s) + 1       # select line 3 of a list field hilites it (measured 22 Dec; a script's
+            b = a + o.text.count('\n', s, max(s, e - 1))      # choice sends no selectionChanged)
+            o.props['hilitedLines'] = ','.join(str(n) for n in range(a, b + 1))
+            rt.changed = True
             return
         if rt.focused is not o:
             rt.set_focus(o)
@@ -564,35 +572,51 @@ class StackHost(Host):
         return out
 
     def within(self, desc, point):
-        """within(object, point) (Dictionary): a graphic's inside counts only when it is filled;
-        unfilled, only its outline (2 px either side: not measured). Images, tabbed buttons: the rect."""
-        o = self.resolve(desc)
+        """within(object, point): the same rule as a click (measured 22 Dec, every style and lineSize)"""
         x, y = ints(point, 2)
+        return 'true' if self.hit(self.resolve(desc), x, y) else 'false'
+
+    def hit(self, o, x, y):
+        """is the point on the object? (what a click, controlAtLoc and within() ask; ISSUES 0058, measured 22 Dec in
+        9.6.3 and OXT-Beyond.) A filled graphic: its shape. Unfilled: only its line; a label or a blendLevel changes
+        nothing. Anything but a graphic: its rect. (A regular graphic is not measured: as a polygon.)"""
         l, t, r, b = o.rect
+        inside = l <= x < r and t <= y < b
         if o.type != 'graphic':
-            return 'true' if l <= x < r and t <= y < b else 'false'
+            return inside
         style = self.obj_prop(o, 'style')
         filled = self.obj_prop(o, 'filled') == 'true'
-        pts = [q for q in (o.points or []) if q is not None]
-        if style == 'regular':
-            pts = self.regular(o)
-        if style in ('polygon', 'curve', 'line', 'freehand', 'regular') and pts:
+        try:
+            ls = int(to_num(self.obj_prop(o, 'linesize')))
+        except XtError:
+            ls = 1
+        if style in ('polygon', 'curve', 'line', 'freehand', 'regular'):
+            pts = [q for q in (self.regular(o) if style == 'regular' else o.points or []) if q is not None]
+            if not pts:
+                return inside                      # no points yet: the whole rect, filled or not
+            g = 1 + ls // 2 if ls > 0 else 0       # the line reaches this far round the points
+            if not (min(p[0] for p in pts) - g <= x < max(p[0] for p in pts) + g
+                    and min(p[1] for p in pts) - g <= y < max(p[1] for p in pts) + g):
+                return False
             if filled and len(pts) > 2 and _in_polygon(x, y, pts):
-                return 'true'
-            return 'true' if _near_polyline(x, y, pts, 2) else 'false'
+                return True
+            return _near_polyline(x, y, pts, math.sqrt(15 + (ls // 2) ** 2))
+        if not inside:
+            return False
         if style == 'oval':
             rx, ry = (r - l) / 2, (b - t) / 2
-            if rx <= 0 or ry <= 0:
-                return 'false'
-            d = ((x + 0.5 - (l + rx)) / rx) ** 2 + ((y + 0.5 - (t + ry)) / ry) ** 2
-            if filled:
-                return 'true' if d <= 1 else 'false'
-            inner = ((x + 0.5 - (l + rx)) / max(rx - 2, 0.5)) ** 2 + ((y + 0.5 - (t + ry)) / max(ry - 2, 0.5)) ** 2
-            return 'true' if d <= 1 and inner >= 1 else 'false'
-        inside = l <= x < r and t <= y < b
-        if filled or not inside:
-            return 'true' if inside else 'false'
-        return 'true' if min(x - l, r - 1 - x, y - t, b - 1 - y) < 2 else 'false'
+            cx, cy = l + rx, t + ry
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 >= 1:
+                return False
+            ix, iy = rx - ls - 1, ry - ls - 1      # the hole in the ring sits one pixel right and down
+            return filled or ix <= 0 or iy <= 0 or ((x - cx - 1) / ix) ** 2 + ((y - cy - 1) / iy) ** 2 >= 1
+        return filled or min(x - l, r - 1 - x, y - t, b - 1 - y) < ls
+
+    def control_at_loc(self, point):
+        """the controlAtLoc of "x,y": control N of the card (measured 22 Dec); empty on the card itself"""
+        x, y = ints(point, 2)
+        o = self.rt.control_at(x, y, self.rt.work_stack.current)
+        return 'control %s' % self.obj_prop(o, 'number') if o is not None else ''
 
     def regular(self, o):
         """the corners of a regular graphic, turned by its angle"""
@@ -790,7 +814,21 @@ class StackHost(Host):
             return str(max(0, len(rows) * rt.line_height(o, size) - 8 + mt + mb))
         return str(int(round(max((rt.text_width(o, a, b) for _, a, b in rows), default=0))) + ml + mr)
 
+    # looked up for every object of every frame, and nothing but its properties and the defaults decide them
+    STEADY = frozenset("""style opaque showborder margins vscrollbar scrollbarwidth fixedlineheight textfont textstyle textsize
+        textalign textheight visible filled linesize disabled listbehavior locktext dontwrap traversalon blendlevel threed
+        showname menumode""".split())
+
     def obj_prop(self, o, p):
+        if p in self.STEADY:
+            m = o.steady()
+            v = m.get(p)
+            if v is None:
+                v = m[p] = self._obj_prop(o, p)
+            return v
+        return self._obj_prop(o, p)
+
+    def _obj_prop(self, o, p):
         if p in ('behavior', 'parentscript'):
             return self.rt.behavior_text(o)
         r = o.rect
@@ -920,6 +958,10 @@ class StackHost(Host):
     def set_prop(self, desc, prop, value, key=None):
         r = self._set_prop(desc, prop, value, key)
         p = prop.lower()
+        if p in ('filled', 'opaque') and desc and key is None:
+            o = self.resolve(desc)             # one and the same setting on a graphic (measured 22 Dec)
+            if o.type == 'graphic':
+                self._set_prop(desc, 'opaque' if p == 'filled' else 'filled', value)
         if desc and key is None and p in ('text', 'menuhistory'):
             o = self.resolve(desc)             # an option menu shows its chosen line as its label (measured 27 Nov:
             if o.type == 'button' and str(self.obj_prop(o, 'menumode')).lower() == 'option':   # set the text =
@@ -957,6 +999,7 @@ class StackHost(Host):
             return
         if p == 'custompropertyset':
             o.cps = str(value)
+            CHANGES[0] += 1
             return
         if p in ('filename', 'effective filename') and o.type == 'stack':
             # the file a stack would be saved in; it need not exist. Its long id follows (measured 22 Dec in OXT-Beyond,
@@ -1043,6 +1086,8 @@ class StackHost(Host):
         d = self.custom_of(o, create=True)
         ck = next((k for k in d if k.lower() == p), prop)
         d[ck] = value
+        if p in self.STEADY:                   # a stack without type defaults keeps even these here: remembered answers go
+            CHANGES[0] += 1
 
     # ------------------------------------------------------------ styled text (styled.py)
     def put_text(self, desc, v, mode):

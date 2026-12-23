@@ -17,6 +17,63 @@ from xtalk.pyrt import Runtime                                # noqa: E402
 from xtalk.transpile import translate_script                  # noqa: E402
 
 CASES = [
+    ('script locals / constants declared below a handler are not its own (ISSUES 0037, measured 22 Dec)', '''
+function t
+   setIt
+   return eA() && eB() && lA() && lB() && eD() && lD() && eV() && lV() && eW() && lD() && eK()
+end t
+function eA
+   return kAx
+end eA
+function eB
+   return sQq
+end eB
+command setIt
+   put 42 into sQq
+end setIt
+function eD
+   put 9 into sQq
+   do "put sQq into tXx"
+   return tXx
+end eD
+function eV
+   return value("sQq")
+end eV
+function eW
+   do "put 77 into sQq"
+   return sQq
+end eW
+function eK
+   put 3 into sArr["a"]
+   add 1 to sNum
+   return sArr["a"] & sNum
+end eK
+constant kAx = 7
+local sQq = 5
+local sArr, sNum = 10
+function lA
+   return kAx
+end lA
+function lB
+   return sQq
+end lB
+function lD
+   do "put sQq into tXx"
+   return tXx
+end lD
+function lV
+   return value("sQq")
+end lV''', 'kAx sQq 7 5 9 5 5 5 77 5 31'),
+    ('the cursor names and infinity are constants (ISSUES 0035, measured 22 Dec)', '''
+function t
+   put arrow && busy && clock && cross && done && down && (end = numToChar(4)) && (endoffile = eof) && hand && help into tR
+   put cr & ibeam && infinity && left && none && plus && right && scrollbarfactor && up && watch after tR
+   put cr & (0 - infinity) && (infinity+1) && (infinity>5) && (iBeam&1) && (infinity is a number) after tR
+   put cr & ("inf" is a number) && ("INFINITY"+1) && ("inf">5) && (infinity>"abc") && (infinity=infinity) && (infinity is an integer) after tR
+   put cr & trunc(5/infinity) && max(1,infinity) && min(1,infinity) && (infinity<1) && ("infx" is a number) && round(infinity) && ("nan" is a number) after tR
+   return tR
+end t''', '29 6 14 7 done down true true 28 15\n9 inf left 0 13 right 65535 up 14\n-inf inf true 91 true\n'
+          'true inf true true true true\n0 inf 1 false false inf true'),
     ('put 1 before of item 2 of L: LiveCode skips the stray of (measured 28 Nov, x1-19)', '''
 function t
    local L
@@ -240,11 +297,7 @@ end t''', '4 2'),
 
 def run(src, mode):
     if mode == 'interp':
-        it = Interp()
-        it.handlers.update({k: v for k, v in parse_script(src).items() if not k.startswith('#')})
-        top = parse_script(src).get('#top', [])
-        from xtalk.interp import Frame
-        it.exec_block(top, Frame([]))
+        it = Interp(src)
         return it.invoke('t', [])
     rt = Runtime()
     py, _ = translate_script(src, 'case', fast=(mode == 'fast'))
