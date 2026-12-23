@@ -638,6 +638,10 @@ class StackHost(Host):
         # fills in a variable once: %SystemRoot% in LIB_MENU's Explorer recipe stayed as it was, owner 26 Nov)
         env = windows_env()
         command = re.sub(r'%([^%\s]+)%', lambda m: env.get(m.group(1).lower(), m.group(0)), str(command))
+        c = command.strip()                    # cmd.exe /c takes the first and the last quote off a line that starts with one and
+        if c.startswith('"') and c.count('"') > 2:       # holds more than two; out of a variable it does not, so here
+            i = c.rfind('"')                   # (Comfy Games' Make a new one did nothing, 23 Dec)
+            command = c[1:i] + c[i + 1:]
         print('shell (cmd.exe):', command, flush=True)    # the window's log says what went to Windows
         try:
             # handed over in a variable: as an argument, WSL turns each " into \" and eats a backslash of \\wsl$

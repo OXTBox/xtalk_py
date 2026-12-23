@@ -8,6 +8,9 @@ Status: early, but it runs: the Vibecode3D games, the raylib examples and severa
 
 ## Our own apps in the Python window
 
+**Status, 23 December 2026: looked over once, not ready to ship.** They open and their main buttons work; not every game and button
+has been tried by a person, and known faults are open (BitEditor is too slow to use, there is no color picker, the glow panel does nothing).
+
 `tools/open_app.sh NAME` opens one, made from today's stack: `library` (Vibecode3D Library), `menu_maker` (Menu Screen Maker),
 `project_map`, `priority_tube`, `comfy_games`, `bit_editor`. `tests/test_own_apps.py` opens all six hidden, presses their main buttons
 and compares every control with the real xTalk engine after each step (23 Dec 2026: the same, 69 steps).
