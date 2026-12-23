@@ -28,6 +28,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'tools')]
 BRIDGE = os.path.expanduser('~/projects/xt3D_Raylib_Livecode_Bridge')
 EXAMPLES = os.path.join(BRIDGE, 'examples_xt')
+if os.path.isdir(os.path.join(ROOT, 'examples_xt')):      # a copy on its own (tools/windows_copy.py): its examples are inside it
+    EXAMPLES = os.path.join(ROOT, 'examples_xt')
 OUT = os.path.join(ROOT, 'run_files', 'examples_xt')
 KEYNAMES = {'space': 32, 'enter': 257, 'escape': 256, 'right': 262, 'left': 263, 'down': 264, 'up': 265,
             'tab': 258, 'backspace': 259, 'shift': 340, 'control': 341}
@@ -369,7 +371,7 @@ def play(src):
                 started = True
             elif started or frames > 120:      # the example closed its window (or never opened one)
                 break
-            if test and started:
+            if test and started and sys.platform.startswith('linux'):     # (the fake hand speaks X11)
                 if hand is None:
                     from fake_mouse import Hand
                     hand = Hand(rl, xt3d.ffi)

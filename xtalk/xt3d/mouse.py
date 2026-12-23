@@ -9,11 +9,11 @@ Here the pointer is only hidden, and how far it really went is counted. raylib i
 Near the edge the pointer is asked back to the middle; where Windows refuses that, holding it at the edge keeps turning.
 XTALK_HARD_GRAB=1, or any system but WSL: raylib's own way.
 """
-import os
+import os, platform
 import raylib as rl
 from raylib import ffi
 
-SOFT = 'microsoft' in os.uname().release.lower() and not os.environ.get('XTALK_HARD_GRAB')
+SOFT = 'microsoft' in platform.release().lower() and not os.environ.get('XTALK_HARD_GRAB')
 EDGE_TURN = 6                       # pixels a frame while the pointer is held at the edge (middle refused)
 POSITION = 7                        # raylib's INPUT_MOUSE_POSITION event
 warp = lambda x, y: rl.SetMousePosition(x, y)     # (the tests put their own here)
