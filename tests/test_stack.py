@@ -423,6 +423,11 @@ R('local tF\nput the long id of field "F" into tF\nselect char 1 to 2 of tF')
 check('select char 1 to 2 of such a variable', rt.sel, (0, 2))
 R('local tF\nput the long id of field "F" into tF\nselect the text of tF')
 check('select the text of such a variable', rt.sel, (0, len(f.text)))
+keep = f.script if hasattr(f, 'script') else ''
+R('global gW\nput empty into gW\nset the script of field "F" to "on wordy p, q" & cr & "global gW" & cr & "put p & q & slash after gW" & cr & "end wordy"')
+R('local tV\nput 5 into tV\nsend "wordy down" to field "F"\nsend "wordy `" to field "F"\nsend "wordy tV" to field "F"\nsend "wordy 1, 2" to field "F"')
+check('send: a word that is no value arrives as the word; a variable as its value (24 Dec)', rt.G.get('gw'), 'down/`/5/12/')
+rt.host.set_prop('field "F"', 'script', keep)
 check('controlAtLoc: control N among all controls (24 Dec, both engines)',
       rt.host.control_at_loc('%d,%d' % ((f.rect[0] + f.rect[2]) // 2, (f.rect[1] + f.rect[3]) // 2)),
       'control %d' % (f.card.flat().index(f) + 1))

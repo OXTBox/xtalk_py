@@ -1646,7 +1646,7 @@ class View:
             if self.fronts_take(65307):           # a front script took it first (GameNotes closing its box)
                 if hasattr(rt, 'log_clicks'):
                     rt.log_clicks.append('key escape (taken by a front script)')
-            elif not self.freed and rt.press_code(65307):   # the game took it: its pause (LIB_SCREENS, 29 Nov 2026:
+            elif not self.freed and rt.raw_key(65307):   # the game took it: its pause (LIB_SCREENS, 29 Nov 2026:
                 if hasattr(rt, 'log_clicks'):             # the xt3d bench pauses on Escape); while paused the mouse
                     rt.log_clicks.append('key escape (the game\'s pause)')   # is not grabbed (capture)
                 self.capture()
