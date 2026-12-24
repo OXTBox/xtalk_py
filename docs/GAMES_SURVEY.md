@@ -59,7 +59,9 @@ keeps the array (before, it arrived empty: the sequencer's clip settings).
 
 | ok | errors | hang | black |
 |---|---|---|---|
-| 65 | 2 (Simple_Test2, demo: btn "Next Preset", left on the owner's word) | 0 | 0 |
+| 66 | 2 (Simple_Test2, demo: btn "Next Preset", left on the owner's word) | 0 | 0 |
+
+(24 Dec 2026, em-01: 68 games with FireflyJar, the same two with errors. Played while other tests ran: its speeds do not count.)
 
 **The slow ones**, one game at a time on a quiet machine, 600 frames, frames a second:
 

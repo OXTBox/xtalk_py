@@ -44,7 +44,7 @@ What is missing or different there:
   `the result`. What the apps keep as text (menus, maps, ratings, the Tube's order) is saved as always.
 - **Speed:** BitEditor needs about 5 seconds to open (well under a second in the xTalk engines): Python copies its map each time it is handed over.
 - **Energy Editor:** Help > AI port says it can not start (no network ports in the Python window), and there is no color picker. It runs at about
-  20 to 45 frames a second, by the power.
+  20 to 45 frames a second, by the power, and the duel (SPELL SPLAT) at about 20.
 - **Tabs** (Menu Screen Maker) are drawn in our own way, not as Windows draws them.
 - **Fonts:** the font list is that of the computer it runs on; text may break a line elsewhere.
 - Not tried by a test: choosing colours and files in the system's own dialogs, "Make a new one" and "Open in ComfyUI" in Comfy Games.
