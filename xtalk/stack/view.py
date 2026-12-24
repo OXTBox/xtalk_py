@@ -625,6 +625,8 @@ class View:
             x1, y1 = min(x + w, r), min(y + h, b)
             x, y = max(x, l), max(y, t)
             w, h = x1 - x, y1 - y
+        if self.off is not None:                # inside a floating window: its corner
+            x, y = x + self.off[0], y + self.off[1]
         if self.fx_origin is not None:          # inside an effect's shape texture: from its corner
             x, y = x - self.fx_origin[0], y - self.fx_origin[1]
         if s == 1:
@@ -886,10 +888,46 @@ class View:
         if scaled:
             rl.rl_draw_render_batch_active()
             rl.rl_pop_matrix()
+        for f in self.rt.float_shown() if self.rt.floats else ():
+            self.draw_float(f)
         if self.esc_frees:
             self.draw_escape_label()
         elif self.grip_on():
             self.draw_grip()
+
+    off = None                  # where the floating window now being drawn is (draw_float)
+
+    def draw_float(self, st):
+        """a floating window (`palette stack X`): its card over ours, under a title bar with a close box"""
+        rt, s = self.rt, self.scale
+        x, y = st.float_at
+        w, h, bar = st.width, st.height, rt.FLOAT_BAR
+        rl.rl_draw_render_batch_active()
+        rl.rl_push_matrix()
+        rl.rl_scalef(s, s, 1)
+        rl.draw_rectangle(int(x) - 1, int(y) - bar - 1, int(w) + 2, int(h) + bar + 2, rl.Color(110, 116, 130, 255))
+        rl.draw_rectangle(int(x), int(y) - bar, int(w), bar, rl.Color(52, 58, 72, 255))
+        rl.draw_rectangle(int(x), int(y), int(w), int(h), colour(self.inherit(st.current, 'backgroundColor'), rl.Color(240, 240, 240, 255)))
+        rl.rl_translatef(x, y, 0)
+        self.off = (x, y)
+        try:
+            title = str(self.prop(st, 'title') or st.name)
+            white = rl.Color(225, 228, 235, 255)
+            self.text(st.current, title, 8, -bar + 4, white, 12)
+            c = w - bar / 2
+            for d in (-1, 1):
+                rl.draw_line_ex(rl.Vector2(c - 4, -bar / 2 - 4 * d), rl.Vector2(c + 4, -bar / 2 + 4 * d), 1.5, white)
+            for o in st.current.flat():
+                if o.type == 'group' or not rt._shown(o):
+                    continue
+                if o.parent.type == 'group' and self.group_clip(o):
+                    self.draw_clipped(o)
+                else:
+                    getattr(self, 'draw_' + o.type, self.draw_other)(o)
+        finally:
+            self.off = None
+            rl.rl_draw_render_batch_active()
+            rl.rl_pop_matrix()
 
     def group_clip(self, o):
         """the room (left, top, right, bottom) a control in a group with lockLoc true may be drawn in, or None when it
@@ -1246,7 +1284,7 @@ class View:
                     if st[4] and not lit:
                         rl.draw_rectangle(int(x), int(y), int(w + 0.5), int(lh), colour(st[4]))
                     link = 'link' in st[0]     # a link: its own colour, else the linkColor; underlined (measured)
-                    col = lit_fg if lit else (colour(st[3]) if st[3] else colour(styled.LINK_COLOUR) if link else fg)
+                    col = lit_fg if lit else (colour(st[3]) if st[3] else colour(self.inherit(o, 'linkColor') or styled.LINK_COLOUR) if link else fg)
                     rsize = st[2] or size
                     ty = y + (st[5] or 0) + (lh - 2 - rsize * 4 / 3) / 2          # pixels measured 24 Dec, sizes 9 and 11
                     self.text(o, piece, x, ty, col, size, st)
@@ -1761,9 +1799,7 @@ class View:
                 rt.special_key(name)
         wheel = rl.get_mouse_wheel_move()
         if wheel and not busy:
-            o = rt.control_at(x, y)
-            if not rt.wheel(o, wheel) and o is not None and o.type == 'field':
-                rt.scroll_field(o, -wheel * rt.field_metrics(o)[1] * 3)
+            rt.wheel_at(x, y, wheel)
         rt.tick(min(rl.get_frame_time() * 1000, 100), budget=0.02)   # at most 20 ms of messages a frame
 
     def draw_menu(self):

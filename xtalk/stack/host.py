@@ -757,8 +757,19 @@ class StackHost(Host):
         if p in ('filename', 'effective filename') and o.type == 'stack':
             st = o if p == 'filename' else o.mainstack or o
             return getattr(st, 'filename', '')
-        if p == 'mode' and o.type == 'stack':          # 1 open (hidden too), 0 closed (measured 20 Dec)
+        if p == 'mode' and o.type == 'stack':          # 1 open (hidden too), 0 closed (measured 20 Dec), 4 a palette (24 Dec)
+            if o in self.rt.floats:
+                return '4'
             return '1' if id(o) in self.rt.opened else '0'
+        if p.startswith('effective '):         # the effective backgroundColor of button 1: its own, else its group's, card's, stack's
+            q = canon(p[10:])                  # (measured 24 Dec, both engines)
+            if q.startswith('text') or q.endswith('color'):
+                v = self.rt.inherit(o, q)
+                if v is None or v == '':
+                    v = {'textsize': '12', 'textstyle': 'plain', 'linkcolor': '0,0,239'}.get(q, '')
+                    if q == 'textheight':
+                        v = str(int(to_num(self.rt.inherit(o, 'textSize') or 12) * 4 / 3))
+                return v if isinstance(v, str) else to_xtalk(v)
         r = self.obj_prop(o, p)
         return r
 
@@ -813,8 +824,12 @@ class StackHost(Host):
             r = getattr(rt.default_stack, 'rect', None) or [0, 0, 0, 0]
             return '%d,%d' % (int(r[0]) + rt.mouse[0], int(r[1]) + rt.mouse[1])
         if p == 'mousestack':                  # the stack under the mouse: ours (one window; outside it: empty)
+            if rt.float_on is not None:
+                return rt.float_on.name
             w, h = rt.default_stack.width, rt.default_stack.height
             x, y = rt.mouse
+            if rt.floats and rt.float_under(x, y) is not None:
+                return rt.float_under(x, y)[0].name
             return rt.default_stack.name if 0 <= x < int(w or 0) and 0 <= y < int(h or 0) else ''
         if p in ('files', 'folders', 'detailed files', 'detailed folders'):   # of the defaultFolder
             return self.list_dir(p.split()[-1], detailed=p.startswith('detailed'))
@@ -972,6 +987,9 @@ class StackHost(Host):
                 return ''
             n = next((i for i, c in enumerate([c for c in o.card.flat() if c.type == 'field'], 1) if c is o), 0)
             return 'line %d of field %d' % (hl[0], n) if len(hl) == 1 else 'line %d to %d of field %d' % (hl[0], hl[-1], n)
+        if p == 'hilitedtext' and o.type == 'field':       # the hilited lines' words (measured 24 Dec)
+            lines = o.text.split('\n')
+            return '\n'.join(lines[n - 1] for n in self.hilited_lines(o) if 0 < n <= len(lines))
         if p == 'selectedtext' and self.rt.focused is o and self.obj_prop(o, 'listbehavior') != 'true':
             s, e = sorted(self.rt.sel)
             return o.text[s:e]
@@ -1302,11 +1320,11 @@ class StackHost(Host):
         k, _ = o.stack.default(o.type, p)
         if k is not None or p in ('label', 'visible', 'hilited', 'backgroundcolor', 'foregroundcolor', 'textsize',
                                   'textfont', 'textstyle', 'textheight', 'bordercolor', 'blendlevel', 'icon', 'style',
-                                  'hilitecolor', 'tabstops'):
+                                  'hilitecolor', 'linkcolor', 'tabstops'):
             o.props[k or {'backgroundcolor': 'backgroundColor', 'foregroundcolor': 'foregroundColor',
                           'hilited': 'hilited', 'textsize': 'textSize', 'textfont': 'textFont',
                           'textstyle': 'textStyle', 'textheight': 'textHeight', 'bordercolor': 'borderColor',
-                          'blendlevel': 'blendLevel', 'hilitecolor': 'hiliteColor', 'tabstops': 'tabStops'}.get(p, prop)] = value
+                          'blendlevel': 'blendLevel', 'hilitecolor': 'hiliteColor', 'linkcolor': 'linkColor', 'tabstops': 'tabStops'}.get(p, prop)] = value
             return
         d = self.custom_of(o, create=True)
         ck = next((k for k in d if k.lower() == p), prop)
@@ -1642,7 +1660,9 @@ class StackHost(Host):
                 o = self.resolve(es[0])
                 if o.type == 'stack':          # one window: hide this stack = show the one before it
                     o.props['visible'] = 'true' if name == 'show' else 'false'
-                    if name == 'hide':
+                    if o in rt.floats:         # a floating window: seen or not, it stays open
+                        rt.changed = True
+                    elif name == 'hide':
                         rt.leave_stack(o, closing=False)
                     elif o is rt.script_default and o is not rt.default_stack and id(o) in rt.opened:
                         rt.shown_before.append(rt.default_stack)      # a script went to it while it was hidden: now it shows
@@ -1656,6 +1676,10 @@ class StackHost(Host):
             return ''
         if name in ('lock', 'unlock') and [str(w).lower() for w in es + words] == ['messages']:   # a bare word: its own name
             rt.props['lockmessages'] = 'true' if name == 'lock' else 'false'
+            return ''
+        if name == 'palette' and es:           # palette stack X: a floating window (runtime.float_stack)
+            o = self.resolve(es[0])
+            rt.float_stack(o if o.type == 'stack' else o.stack)
             return ''
         if name in COMMANDS_QUIET:
             return ''

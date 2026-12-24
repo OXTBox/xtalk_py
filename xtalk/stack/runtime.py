@@ -275,6 +275,10 @@ class StackRuntime:
         self.last_down = None          # (object, clock, x, y) of the last press: a quick second one is a double click
         self.double = False            # this press is the second of a double click
         self.last_click = None              # the last press: (x, y, field, line, first char, end char) (the clickLoc, clickLine ...)
+        self.floats = []               # floating windows (`palette stack X`) over the shown stack, the front one last
+        self.float_on = None           # the one the mouse message now being sent belongs to (default_stack is it meanwhile)
+        self.float_down = None         # the one the held mouse button was pressed in
+        self.float_drag = None         # (stack, dx, dy): moved by its title bar
         self.scroll_drag = None        # a field whose scrollbar the mouse is dragging
         self.thumb_drag = None         # a scrollbar / slider whose thumb the mouse is dragging
         self.focused = None            # the field being typed into
@@ -658,18 +662,35 @@ class StackRuntime:
         handled, unhandled (no handler on the path, behaviors included) or passed (the last handler passed it)"""
         saved, saved_off = self.target, self.passed_off
         self.passed_off = False
+        was = self.work_in(o)
         try:
             r = self.message(o, msg, args, kind, raises)    # kind: a function is not asked by a plain dispatch, nor a command by
             self.dispatched = 'unhandled' if r is None else 'passed' if self.passed_off else 'handled'
             return r
         finally:
             self.target, self.passed_off = saved, saved_off
+            self.work_back(o, was)
+
+    def work_in(self, o):
+        """a message sent to an object of another stack works in that stack: it is the defaultStack until the message is
+        done, then the one before is back, unless the handler set another one (measured 24 Dec, both engines). -> what
+        work_back needs (None: the same stack, nothing changes)"""
+        st = o if o.type == 'stack' else o.stack
+        if st is None or st is self.work_stack or st not in self.harvest.stacks:
+            return None
+        was, self.script_default = (self.script_default,), st
+        return was
+
+    def work_back(self, o, was):
+        if was is not None and self.script_default is (o if o.type == 'stack' else o.stack):
+            self.script_default = was[0]
 
     def send_text(self, o, text):
         """`send "hello 7" to o`: the text runs as a statement, starting at o"""
         c = self.ctx.get(id(o)) or ObjInterp(self, o)
         saved, saved_off = self.target, self.passed_off     # a send inside a dispatched handler: its own pass
         self.target = o                                     # does not make that dispatch "passed"
+        was = self.work_in(o)
         try:
             self.running.append(o)
             if getattr(text, 'args', None) is not None:    # send "Name a, b": host.SentMessage
@@ -679,6 +700,7 @@ class StackRuntime:
         finally:
             self.running.pop()
             self.target, self.passed_off = saved, saved_off
+            self.work_back(o, was)
             self.unlock_when_done()
 
     def after(self, ms, o, text):
@@ -785,6 +807,16 @@ class StackRuntime:
             self.opened.discard(id(st))
             if st.current is not None:
                 self.send_close(st.current)
+        if st in self.floats:
+            self.floats.remove(st)
+            self.float_down = None if self.float_down is st else self.float_down
+            self.float_drag = None
+            if self.focused is not None and self.focused.stack is st:
+                self.set_focus(None)
+            if self.script_default is st:
+                self.script_default = None
+            self.changed = True
+            return
         if st is not self.default_stack:
             return
         self.shown_before = [x for x in self.shown_before if x is not st]
@@ -852,6 +884,94 @@ class StackRuntime:
             self.engine_message(card, 'openCard')
         self.script_default = st
 
+    # ---- floating windows: `palette stack X`. The program has one real window, so a floating one is drawn inside it, over the
+    # card, with a title bar to move it by and a close box (24 Dec: BitEditor's Pack window and Help never showed)
+    FLOAT_BAR = 22
+
+    def float_stack(self, st):
+        """palette stack X: open, over the shown stack, which stays the defaultStack and the topStack (measured 24 Dec)"""
+        if st is self.default_stack:
+            return
+        if st in self.floats:
+            self.floats.remove(st)
+        else:
+            m = self.default_stack
+            st.float_at = [st.rect[0] - m.rect[0], st.rect[1] - m.rect[1]]     # where it is on the screen, as seen from ours
+        self.floats.append(st)
+        self.float_inside(st)
+        self.changed = True
+        if id(st) not in self.opened:
+            self.opened.add(id(st))
+            was = self.work_in(st)
+            try:
+                self.send_open(st.current)
+            finally:
+                self.work_back(st, was)
+
+    def float_inside(self, st):
+        """a floating window can not leave ours: its title bar stays where the mouse can reach it"""
+        m = self.default_stack
+        x, y = st.float_at
+        st.float_at = [max(min(0, m.width - st.width), min(x, max(0, m.width - st.width))),
+                       max(self.FLOAT_BAR, min(y, max(self.FLOAT_BAR, m.height - st.height)))]
+
+    def float_shown(self):
+        return [st for st in self.floats if str(self.host.obj_prop(st, 'visible')).lower() != 'false'
+                and st is not self.default_stack]
+
+    def float_under(self, x, y):
+        """the front floating window at x,y of the shown card -> (stack, part): body, bar or close; None"""
+        for st in reversed(self.float_shown() if self.floats else ()):
+            l, t = st.float_at
+            if l <= x < l + st.width and t - self.FLOAT_BAR <= y < t + st.height:
+                return st, 'body' if y >= t else 'close' if x >= l + st.width - self.FLOAT_BAR else 'bar'
+        return None
+
+    def in_float(self, st, do, *args):
+        """do(*args) as if st were the shown stack (its controls, its mouse), then back"""
+        shown, self.float_on = self.default_stack, st
+        mouse, self.default_stack = self.mouse, st
+        try:
+            return do(*args)
+        finally:
+            self.float_on = None
+            if self.default_stack is st:
+                self.default_stack = shown
+            else:                              # its script went to a stack: that one shows now, and st is no page to go back to
+                self.shown_before = [shown if x is st else x for x in self.shown_before]
+            self.mouse = mouse
+
+    def float_mouse(self, x, y):
+        """the mouse in st's own coordinates, kept there between moves"""
+        l, t = self.float_on.float_at
+        return int(x - l), int(y - t)
+
+    def float_press(self, x, y, button):
+        """a press on a floating window -> (taken, object)"""
+        hit = self.float_under(x, y)
+        if hit is None:
+            return False, None
+        st, part = hit
+        self.floats.remove(st)
+        self.floats.append(st)                 # it comes to the front
+        self.changed = True
+        if part == 'close':
+            if button == 1:
+                self.float_close(st)
+            return True, None
+        self.float_down = st
+        if part == 'bar':
+            if button == 1:
+                self.float_drag = (st, x - st.float_at[0], y - st.float_at[1])
+            return True, None
+        return True, self.in_float(st, lambda: self.mouse_down(*self.float_mouse(x, y), button))
+
+    def float_close(self, st):
+        """its close box: closeStackRequest, and unless a handler took it, it closes"""
+        took = self.in_float(st, lambda: self.handled(st.current, 'closeStackRequest'))
+        if not took and st in self.floats:
+            self.host.close_stack_obj(st)
+
     def visible(self, o):
         v = self.host.obj_prop(o, 'visible')
         return v != 'false'
@@ -883,6 +1003,10 @@ class StackRuntime:
         return True
 
     def mouse_down(self, x, y, button=1):
+        if self.floats and self.float_on is None:
+            taken, o = self.float_press(x, y, button)
+            if taken:
+                return o
         self.mouse = (x, y)
         self._enter_leave()            # the mouse came here before it pressed
         o = self.control_at(x, y) or self.default_stack.current
@@ -941,6 +1065,14 @@ class StackRuntime:
         return o
 
     def mouse_up(self, x, y, button=1, down_on=None):
+        if self.float_down is not None and self.float_on is None:
+            st, self.float_down = self.float_down, None
+            if self.float_drag is not None:
+                self.float_drag = None
+                return None
+            if st not in self.floats or down_on is None:
+                return None
+            return self.in_float(st, lambda: self.mouse_up(*self.float_mouse(x, y), button, down_on))
         if button != 1:                # right / middle: mouseUp (or mouseRelease off the object), nothing else
             self.mouse_move(x, y)
             if self.swallow_up:
@@ -1401,6 +1533,8 @@ class StackRuntime:
         if self.button_down:
             self.swallow_up = True
         if self.on_menu is not None:
+            if o.stack in self.floats:
+                x, y = x + o.stack.float_at[0], y + o.stack.float_at[1]
             pick = self.on_menu(items, x, y)
         else:
             pick = self.menu_choices.pop(0) if self.menu_choices else None
@@ -1439,6 +1573,12 @@ class StackRuntime:
             x += w
         return out, int(size * 4 / 3) + 8
 
+    def float_move(self, x, y):
+        x, y = self.float_mouse(x, y)
+        if (x, y) != getattr(self.float_on, 'float_mouse', None):
+            self.float_on.float_mouse = (x, y)
+            self.mouse_move(x, y)
+
     def grab(self, o):
         """`grab o` (LiveCode Dictionary): only while the button is down and the mouse is inside o;
         returns at once, o follows the mouse until the button comes up"""
@@ -1449,6 +1589,23 @@ class StackRuntime:
 
     def mouse_move(self, x, y):
         """the mouse is at x,y: a grabbed control follows it (hidden on the way: the grab ends, no message)"""
+        if self.floats and self.float_on is None:
+            if self.float_drag is not None:
+                st, dx, dy = self.float_drag
+                st.float_at = [x - dx, y - dy]
+                self.float_inside(st)
+                self.changed = True
+                return
+            hit = self.float_under(x, y) if self.float_down is None and not self.button_down else None
+            st = self.float_down or (hit and hit[0])
+            if st is not None:
+                if self.hover is not None and self.hover.card is self.default_stack.current:
+                    old, self.hover = self.hover, None      # the mouse left what lies under it
+                    self.message(old, 'mouseLeave')
+                if self.float_down is not None or hit[1] == 'body':
+                    self.mouse = (x, y)
+                    self.in_float(st, self.float_move, x, y)
+                return
         if (x, y) == self.mouse:
             return
         self.mouse = (x, y)
@@ -1567,6 +1724,17 @@ class StackRuntime:
         if 65470 <= code <= 65481:
             return self.handled(to, 'functionKey', [str(code - 65469)])
         return False
+
+    def wheel_at(self, x, y, amount):
+        """the wheel over the window at x,y: a floating window's own field, else the card's"""
+        hit = self.float_under(x, y) if self.float_on is None else None
+        if hit is not None:
+            if hit[1] == 'body':
+                self.in_float(hit[0], lambda: self.wheel_at(*self.float_mouse(x, y), amount))
+            return
+        o = self.control_at(x, y)
+        if not self.wheel(o, amount) and o is not None and o.type == 'field':
+            self.scroll_field(o, -amount * self.field_metrics(o)[1] * 3)
 
     def wheel(self, o, amount):
         """the mouse wheel: LiveCode sends rawKeyDown 65309 (up) / 65308 (down) a notch, to the control under

@@ -153,7 +153,7 @@ def bit():
     s = O.open_python('bit_editor')
     S = ' of stack "BitEditor"'
     s.step('frames 5')
-    for b in ('File', 'Edit', 'Bit', 'Grid', 'Mesh', 'Scene', 'Tiles', 'View'):
+    for b in ('File', 'Edit', 'Bit', 'Grid', 'Mesh', 'Scene', 'Tiles', 'View', 'Help'):
         k = len(s.rt.menus)
         s.rt.menu_choices = []
         s.step('click button "%s"%s' % (b, S))
@@ -181,6 +181,44 @@ def bit():
     s.step('key backspace')
     n = int(float(top()))
     ck('BitEditor: the Filter emptied: every line, the chosen glyph in sight', (lines(), 65 * 19 - 200 < n <= 65 * 19), ('256', True))
+    # Help and the Pack window: floating windows over the editor (24 Dec, ISSUES 0103)
+    rt, H = s.rt, ' of stack "Help BitEditor"'
+    names = lambda: [f.name for f in rt.floats]
+    page = lambda: ev(s, 'line 1 of field "HelpPage"' + H)
+
+    def on(f, d, dx, dy):
+        r = rt.host.resolve(d + ' of stack "%s"' % f.name).rect
+        s.step('click %d,%d' % (f.float_at[0] + r[0] + dx, f.float_at[1] + r[1] + dy))
+        s.step('frames 3')
+    rt.menu_choices = ['What Is a Pack?']
+    s.step('click button "Help"' + S)
+    s.step('frames 3')
+    ck('BitEditor: Help > What Is a Pack? opens the page', (names(), page()), (['Help BitEditor'], 'Open Pack'))
+    ck('BitEditor: and the editor stays the stack in front', rt.default_stack.name, 'BitEditor')
+    f = rt.floats[-1]
+    on(f, 'field "HelpFind"', 20, 8)
+    s.step('type ladder')
+    s.step('frames 3')
+    ck('BitEditor: Help finds pages by a word', ev(s, 'field "HelpIndex"' + H), 'Doors\nOpen Pack')
+    on(f, 'field "HelpIndex"', 30, 10)
+    ck('BitEditor: a click in the index', page(), 'Doors')
+    on(f, 'button "Back"', 20, 8)
+    ck('BitEditor: Back', page(), 'Open Pack')
+    x, y = f.float_at
+    rt.mouse_down(x + 100, y - 10)
+    rt.mouse_move(200, 300)
+    rt.mouse_up(200, 300, down_on=None)
+    ck('BitEditor: the help window moves by its bar', (f.float_at[0], f.float_at[1]) != (x, y))
+    s.step('run dispatch "Ed.OpenPack" to stack "BitEditor" with "%s/LIB_BIT/editor/maps/two_rooms/two_rooms.cellpack"' % os.path.dirname(ROOT))
+    s.step('frames 3')
+    ck('BitEditor: Open Pack shows the Pack window', names(), ['Help BitEditor', 'BitEditorPack'])
+    f = rt.floats[-1]
+    s.step('click %d,%d' % (f.float_at[0] + f.width - 10, f.float_at[1] - 10))
+    ck('BitEditor: its close box closes it', names(), ['Help BitEditor'])
+    rt.dialog_answers, rt.menu_choices = ['Turn on'], ['AI port']
+    s.step('click button "Help"' + S)
+    s.step('frames 3')
+    ck('BitEditor: the AI port says it needs OXT-Beyond', 'open BitEditor in OXT-Beyond' in ev(s, 'field "Status"' + S))
     clean(s, 'BitEditor')
 
 

@@ -6,7 +6,8 @@
 - the clickLoc, clickLine, clickText, clickChunk, clickField (9.6.3 on Windows with real clicks: click_words.txt sent with
   LIB_MCP/tools/lcmcp --standalone run --server). Only the lines at mouseUp are compared: a scripted click there changes the
   clickLoc after mouseDown;
-- set the text of a chunk; the value of x = value(x).
+- set the text of a chunk; the value of x = value(x); the hilitedText; the effective colours;
+- send_stack: a message to another stack has that stack as its defaultStack; a palette made invisible stays so (ISSUES 0103).
 
     .venv/bin/python -I tests/test_fields.py
 """
@@ -58,6 +59,23 @@ up F 16,190 | line 4 of field 2 |  |  | field 2
 up F 60,206 | line 5 of field 2 | last-word here. | char 30 to 44 of field 2 | field 2
 300,300
 card: 300,300||||''',
+    'hilited_text': '|two x|||',
+    'effective': '''1,2,3 9,8,7 9,8,7 9,8,7 9,8,7
+9,9,9 9,9,9 9,9,9 9,9,9 9,9,9
+9,9,9 9,9,9 9,9,9 9,9,9 9,9,9
+12 12 12 12 12
+plain plain plain plain plain
+16 16 16 16 16''',
+    'send_stack': '''got: stack "QA"
+after send stack "QB"
+got: stack "QA"
+after dispatch stack "QB"
+after send that sets it stack "QB"
+after dispatch that sets it stack "QB"
+got: stack "QA"
+after send in stack "QB"
+invisible palette: false 4
+shown: true''',
 }
 good = 0
 for name, want in WANT.items():

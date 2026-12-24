@@ -1,0 +1,12 @@
+local a
+create stack "Rx"
+set the defaultStack to "Rx"
+create field "F"
+set the listBehavior of field "F" to true
+put "line 1" & cr & "two x" & cr & "three" into field "F"
+put the hilitedText of field "F" & "|" after a
+set the hilitedLines of field "F" to 2
+put the hilitedText of field "F" & "|" after a
+set the hilitedLines of field "F" to empty
+put the hilitedText of field "F" & "|" & the hilitedLines of field "F" & "|" after a
+return a

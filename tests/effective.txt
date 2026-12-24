@@ -1,0 +1,17 @@
+local a, p, o
+create stack "Rx"
+set the defaultStack to "Rx"
+create button "B"
+create graphic "G"
+create field "F"
+set the backgroundColor of button "B" to "1,2,3"
+set the backgroundColor of stack "Rx" to "9,8,7"
+set the foregroundColor of stack "Rx" to "9,9,9"
+repeat for each item p in "backgroundColor,foregroundColor,textColor,textSize,textStyle,textHeight"
+repeat for each item o in "button,graphic,field"
+do "put the effective" && p && "of" && o && "1 & space after a"
+end repeat
+do "put the effective" && p && "of card 1 & space after a"
+do "put the effective" && p && "of stack" && quote & "Rx" & quote && " & cr after a"
+end repeat
+return a

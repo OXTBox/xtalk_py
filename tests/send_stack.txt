@@ -1,0 +1,34 @@
+global gCL
+local tSt
+put empty into gCL
+create stack "QA"
+create stack "QB"
+put "on PMsg@global gCL@put `got:` && the defaultStack & cr after gCL@end PMsg@on PSet@set the defaultStack to `QB`@end PSet" into tSt
+replace "@" with cr in tSt
+replace "`" with quote in tSt
+set the script of stack "QA" to tSt
+set the script of stack "QB" to tSt
+set the defaultStack to "QB"
+send "PMsg" to stack "QA"
+put "after send" && the defaultStack & cr after gCL
+dispatch "PMsg" to stack "QA"
+put "after dispatch" && the defaultStack & cr after gCL
+set the defaultStack to "QA"
+send "PSet" to stack "QA"
+put "after send that sets it" && the defaultStack & cr after gCL
+set the defaultStack to "QA"
+dispatch "PSet" to stack "QA"
+put "after dispatch that sets it" && the defaultStack & cr after gCL
+set the defaultStack to "QB"
+send "PMsg" to stack "QA" in 0 milliseconds
+wait 50 milliseconds with messages
+put "after send in" && the defaultStack & cr after gCL
+create invisible stack "QC"
+palette stack "QC"
+put "invisible palette:" && the visible of stack "QC" && the mode of stack "QC" & cr after gCL
+show stack "QC"
+put "shown:" && the visible of stack "QC" & cr after gCL
+delete stack "QA"
+delete stack "QB"
+delete stack "QC"
+return gCL
