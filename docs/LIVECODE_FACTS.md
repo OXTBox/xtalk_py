@@ -803,3 +803,16 @@ look 32, 23, 32. An opaque or menu button does take the stack's.
 - `the target` in `the short name of the target` is the object itself, also when another control has its name or a script changed the
   defaultStack; put into a variable it is only its name.
 - `the long owner`: of a control "card id 1002 of stack "S"", of a card "stack "S"". `the number of` a control counts its own kind (grouped ones too); `the layer` counts all.
+
+## 24 Dec 2026 (em-01): text places, groups, points, send (OXT-Beyond and 9.6.3 without a screen, both the same)
+
+- Text in a field starts at the left margin, and at the top margin less 4; right and bottom likewise. A shown border adds borderWidth - 2 on each side.
+- `tabStops` are places counted from the text's start; after the last one they go on by the last step; none set = every 8 spaces.
+- A group's rect fits its visible controls, its margins and its shown border, at every move, show, hide, create or delete; with lockLoc true it stays
+  as it is and what lies outside is cut off. A script that moves a group moves its controls along.
+- `set the points`: blank lines at the start are dropped, several blank lines count as one, negative halves round away from zero. The rect of a
+  polygon is never thinner than 8 (a line and a curve may be).
+- The rect of a graphic with markers: the markers' reach round the points and `markerLineSize div 2 + 1`.
+- `send "arrowKey down"`, ``send "keyDown `"``: a word after the message's name that is no value arrives as that word.
+- `select after char 3 of tField`, with the field's long id in tField, works like the field itself.
+- `the controlAtLoc` gives `control N`, N counted among all controls of the card, not among its own kind.

@@ -318,6 +318,7 @@ class View:
         rt.measure_key = 'font'
         rt.on_clipboard_get = lambda: rl.get_clipboard_text() or ''
         rt.on_clipboard_set = lambda t: rl.set_clipboard_text(t)
+        self.clip = None               # the group a control is being cut to: draw_clipped()
         self.cursor_hidden = False
         self.captured, self.vmouse, self.last_real = False, (0, 0), (0, 0)
         self.warped = None             # where the scripts last put the mouse while lockCursor was true (mouse look)
@@ -619,6 +620,11 @@ class View:
     def scissor(self, x, y, w, h):
         """clip to a card rect (scissors work in real pixels: the scale's matrix does not reach them)"""
         s = self.scale
+        if self.clip is not None:               # inside a group that cuts off (draw_clipped): the room both leave
+            l, t, r, b = self.clip
+            x1, y1 = min(x + w, r), min(y + h, b)
+            x, y = max(x, l), max(y, t)
+            w, h = x1 - x, y1 - y
         if self.fx_origin is not None:          # inside an effect's shape texture: from its corner
             x, y = x - self.fx_origin[0], y - self.fx_origin[1]
         if s == 1:
@@ -831,7 +837,8 @@ class View:
                    (rl.KEY_DOWN, 65364), (rl.KEY_LEFT_SHIFT, 65505), (rl.KEY_RIGHT_SHIFT, 65506),
                    (rl.KEY_LEFT_CONTROL, 65507), (rl.KEY_RIGHT_CONTROL, 65508), (rl.KEY_LEFT_ALT, 65513),
                    (rl.KEY_ENTER, 65293), (rl.KEY_ESCAPE, 65307), (rl.KEY_TAB, 65289), (rl.KEY_BACKSPACE, 65288),
-                   (rl.KEY_GRAVE, 96)])
+                   (rl.KEY_GRAVE, 96)]
+                + [(rl.KEY_F1 + n, 65470 + n) for n in range(12)])
 
     def prop(self, o, p):
         return self.rt.host.obj_prop(o, p.lower())
@@ -858,6 +865,9 @@ class View:
             for o in card.flat():
                 if o.type == 'group' or not self.rt._shown(o):
                     continue
+                if o.parent.type == 'group' and self.group_clip(o):
+                    self.draw_clipped(o)
+                    continue
                 getattr(self, 'draw_' + o.type, self.draw_other)(o)
         else:
             from .effects import UNDER, OVER
@@ -865,6 +875,9 @@ class View:
                 if o.type == 'group' or not self.rt._shown(o):
                     continue
                 has = id(o) in fx
+                if not has and o.parent.type == 'group' and self.group_clip(o):
+                    self.draw_clipped(o)
+                    continue
                 if has:
                     self.fx.draw(o, UNDER)
                 getattr(self, 'draw_' + o.type, self.draw_other)(o)
@@ -877,6 +890,31 @@ class View:
             self.draw_escape_label()
         elif self.grip_on():
             self.draw_grip()
+
+    def group_clip(self, o):
+        """the room (left, top, right, bottom) a control in a group with lockLoc true may be drawn in, or None when it
+        is all inside: a group shows nothing outside its rect. Not for groups without lockLoc: theirs grows with
+        what is in them, which ours does not do yet (ISSUES 0093). A control with a graphic effect is not cut"""
+        clip, g = None, o.parent
+        while g is not None and g.type == 'group':
+            if self.prop(g, 'lockLoc') == 'true':
+                r = g.rect
+                clip = tuple(r) if clip is None else (max(clip[0], r[0]), max(clip[1], r[1]), min(clip[2], r[2]), min(clip[3], r[3]))
+            g = g.parent
+        r = o.rect
+        if clip is None or (r[0] >= clip[0] and r[1] >= clip[1] and r[2] <= clip[2] and r[3] <= clip[3]):
+            return None
+        return clip
+
+    def draw_clipped(self, o):
+        l, t, r, b = self.clip = self.group_clip(o)
+        try:
+            if r > l and b > t:
+                self.scissor(l, t, r - l, b - t)
+                getattr(self, 'draw_' + o.type, self.draw_other)(o)
+                rl.end_scissor_mode()
+        finally:
+            self.clip = None
 
     def fronts_take(self, code):
         """play mode: Escape (or another key the View keeps) goes first to the front scripts only, as rawKeyDown
@@ -1129,7 +1167,7 @@ class View:
                 rl.draw_rectangle_rounded(rc, rnd, 6, base) if rnd else rl.draw_rectangle_rec(rc, base)
             if self.on(o, 'showBorder'):
                 bc = colour(self.inherit(o, 'borderColor'), rl.Color(173, 173, 173, 255))
-                rl.draw_rectangle_rounded_lines_ex(rc, rnd, 6, 1, bc) if rnd else rl.draw_rectangle_lines_ex(rc, 1, bc)
+                rl.draw_rectangle_rounded_lines_ex(rc, rnd, 6, 1, bc) if rnd else rl.draw_rectangle_lines_ex(rc, self.edge(o), bc)
         if self.draw_icon(o, rc):
             label = ''                     # icon and name together: the name is not drawn yet
         tw = self.measure(o, label)
@@ -1145,29 +1183,49 @@ class View:
         card's or group's: without their own they have the theme's (pixels measured 22 Dec in 9.6.3 and OXT-Beyond)"""
         return next((o.props[k] for k in o.props.keys_for('backgroundcolor') if o.props[k] not in (None, '')), None)
 
+    def set_colour(self, o, p):
+        """a colour set by hand on the object or on what holds it (group, card, stack), or None: not the engine's own"""
+        while o is not None:
+            v = next((o.props[k] for k in o.props.keys_for(p) if o.props[k] not in (None, '')), None)
+            if v:
+                return v
+            o = o.stack if o.type == 'card' else getattr(o, 'parent', None)
+        return None
+
+    def edge(self, o):
+        """how thick a shown border is drawn: its borderWidth on a flat object (measured 24 Dec 2026, OXT-Beyond on
+        Windows: 2, inside the rect), 1 for the theme's own frame (threeD true)"""
+        return self.rt.border_width(o) if not self.on(o, 'threeD') else 1
+
     def draw_field(self, o):
         rc = self.rect(o)
         if self.on(o, 'opaque'):
             rl.draw_rectangle_rec(rc, colour(self.own_back(o), rl.Color(32, 32, 32, 255) if self.dark(o) else rl.WHITE))
         if self.on(o, 'showBorder'):
-            rl.draw_rectangle_lines_ex(rc, 1, colour(self.inherit(o, 'borderColor'), rl.Color(130, 135, 144, 255)))
+            rl.draw_rectangle_lines_ex(rc, self.edge(o), colour(self.inherit(o, 'borderColor'), rl.Color(130, 135, 144, 255)))
         rt = self.rt
         size, lh, m, scroll, sbw = rt.field_metrics(o)    # one rule for drawing and for clicks
         rows = rt.field_rows(o)
         hl = set(rt.host.hilited_lines(o))
-        self.scissor(rc.x + 1, rc.y + 1, rc.width - 2 - sbw, rc.height - 2)
+        lit_bg, lit_fg = rl.Color(0, 120, 215, 255), rl.WHITE
+        own = self.set_colour(o, 'hilitecolor') if hl else None
+        if own:                            # a hiliteColor set by a script: its words take the field's back colour (24 Dec)
+            lit_bg, lit_fg = colour(own, lit_bg), colour(self.own_back(o), rl.Color(32, 32, 32, 255) if self.dark(o) else rl.WHITE)
+        e = self.edge(o) if self.on(o, 'showBorder') else 1
+        self.scissor(rc.x + e, rc.y + e, rc.width - 2 * e - sbw, rc.height - 2 * e)
         fg = colour(self.inherit(o, 'foregroundColor'), rl.BLACK)
         if rt.focused is o and rt.editable(o):     # a focused list field shows its hilite, no caret
             self.draw_selection(o, rc, rows, lh, m, scroll)
-        x0 = rc.x + m / 2 + 2
-        y = rc.y + m / 2 - scroll
+        pl, pt, pr, _ = rt.field_pads(o)
+        x0 = rc.x + pl
+        y = rc.y + pt - scroll
         for n, a, b in rows:
             if y > rc.y + rc.height:
                 break
             if y + lh >= rc.y:
                 lit = n in hl
                 if lit:
-                    rl.draw_rectangle(int(rc.x + 1), int(y), int(rc.width - 2 - sbw), int(lh), rl.Color(0, 120, 215, 255))
+                    rl.draw_rectangle(int(rc.x + 1), int(y), int(rc.width - 2 - sbw), int(lh), lit_bg)
                 x = x0 + self.row_shift(o, rc, a, b, m, sbw)
                 for i, j, st, img in rt.field_pieces(o, a, b):
                     if img is not None:
@@ -1175,13 +1233,22 @@ class View:
                         x += img.width
                         continue
                     piece = o.text[i:j]
+                    if '\t' in piece:              # the words between the tabs, each at its place
+                        k = i
+                        for word in piece.split('\t'):
+                            if word:
+                                self.text(o, word, x0 + self.row_shift(o, rc, a, b, m, sbw) + rt.text_width(o, a, k), y + (st[5] or 0)
+                                          + (lh - 2 - (st[2] or size) * 4 / 3) / 2, lit_fg if lit else colour(st[3]) if st[3] else fg, size, st)
+                            k += len(word) + 1
+                        x = x0 + self.row_shift(o, rc, a, b, m, sbw) + rt.text_width(o, a, j)
+                        continue
                     w = self.measure(o, piece, size, st)
                     if st[4] and not lit:
                         rl.draw_rectangle(int(x), int(y), int(w + 0.5), int(lh), colour(st[4]))
                     link = 'link' in st[0]     # a link: its own colour, else the linkColor; underlined (measured)
-                    col = rl.WHITE if lit else (colour(st[3]) if st[3] else colour(styled.LINK_COLOUR) if link else fg)
+                    col = lit_fg if lit else (colour(st[3]) if st[3] else colour(styled.LINK_COLOUR) if link else fg)
                     rsize = st[2] or size
-                    ty = y + (st[5] or 0) + (lh - 2 - rsize * 4 / 3) / 2 + 1
+                    ty = y + (st[5] or 0) + (lh - 2 - rsize * 4 / 3) / 2          # pixels measured 24 Dec, sizes 9 and 11
                     self.text(o, piece, x, ty, col, size, st)
                     if 'underline' in st[0] or link:
                         rl.draw_line(int(x), int(ty + rsize * 4 / 3), int(x + w), int(ty + rsize * 4 / 3), col)
@@ -1191,9 +1258,9 @@ class View:
             y += lh
         rl.end_scissor_mode()
         if sbw:
-            tr = rl.Rectangle(rc.x + rc.width - sbw - 1, rc.y + 1, sbw, rc.height - 2)
+            tr = rl.Rectangle(rc.x + rc.width - sbw - e, rc.y + e, sbw, rc.height - 2 * e)
             rl.draw_rectangle_rec(tr, rl.Color(23, 23, 23, 255) if self.dark(o) else rl.Color(240, 240, 240, 255))
-            total = max(1, len(rows) * lh + m)
+            total = max(1, len(rows) * lh + pt + rt.field_pads(o)[3])
             if total > rc.height:
                 th = max(12, tr.height * rc.height / total)
                 ty = tr.y + (tr.height - th) * min(1, scroll / max(1, total - rc.height))
@@ -1215,7 +1282,8 @@ class View:
         al = (self.prop(o, 'textAlign') or 'left').lower()
         if al not in ('center', 'right'):
             return 0
-        room = rc.width - m - 4 - sbw - self.rt.text_width(o, a, b)
+        pl, _, pr, _ = self.rt.field_pads(o)
+        room = rc.width - pl - pr - sbw - self.rt.text_width(o, a, b)
         if room <= 0:
             return 0
         return room / 2 if al == 'center' else room
@@ -1225,12 +1293,13 @@ class View:
         rt = self.rt
         n = len(o.text)
         s, e = sorted(max(0, min(n, v)) for v in rt.sel)
-        x0, y0 = rc.x + m / 2 + 2, rc.y + m / 2 - scroll
+        pl, pt, _, _ = rt.field_pads(o)
+        y0 = rc.y + pt - scroll
         caret_row = rt.row_of(o, s) if s == e else -1
         sbw = rt.field_metrics(o)[4]
         for r, (ln, a, b) in enumerate(rows):
             y = y0 + r * lh
-            x0 = rc.x + m / 2 + 2 + self.row_shift(o, rc, a, b, m, sbw)
+            x0 = rc.x + pl + self.row_shift(o, rc, a, b, m, sbw)
             if s != e and s <= b and e >= a:
                 ls, le = max(s, a), min(e, b)
                 xa = x0 + rt.text_width(o, a, ls)
@@ -1241,10 +1310,40 @@ class View:
                 xc = x0 + rt.text_width(o, a, s)
                 rl.draw_line(int(xc), int(y + 1), int(xc), int(y + lh - 1), rl.BLACK)
 
+    def draw_scale(self, o, rc, f, label):
+        """a slider (style scale) as Windows draws it: a line 3 high in the middle, a blue thumb 13 x 20 that ends in a
+        point; what is behind it shows through (pixels measured 24 Dec 2026, OXT-Beyond on Windows)"""
+        line, edge, blue = rl.Color(231, 234, 234, 255), rl.Color(214, 214, 214, 255), rl.Color(0, 120, 215, 255)
+        top = rc.y + (14 if label is not None else 0)
+        if rc.width >= rc.height:
+            h = min(20, rc.y + rc.height - top)
+            my = int(top + (rc.y + rc.height - top) / 2)
+            rl.draw_rectangle(int(rc.x), my, int(rc.width), 3, edge)
+            rl.draw_rectangle(int(rc.x) + 1, my + 1, int(rc.width) - 2, 1, line)
+            x, y = int(rc.x + f * (rc.width - 13)), int(my - h / 2)
+            k = min(4, int(h / 4))
+            rl.draw_rectangle(x, y, 13, int(h) - k, blue)
+            rl.draw_triangle(rl.Vector2(x, y + int(h) - k), rl.Vector2(x + 6.5, y + int(h)), rl.Vector2(x + 13, y + int(h) - k), blue)
+            if label is not None:
+                self.text(o, label, x + 6 - self.measure(o, label, 11) / 2, rc.y, colour(self.inherit(o, 'foregroundColor'), rl.BLACK), 11)
+        else:
+            w = min(20, rc.width)
+            mx = int(rc.x + w / 2)
+            rl.draw_rectangle(mx, int(rc.y), 3, int(rc.height), edge)
+            rl.draw_rectangle(mx + 1, int(rc.y) + 1, 1, int(rc.height) - 2, line)
+            x, y = int(mx - w / 2), int(rc.y + f * (rc.height - 13))
+            k = min(4, int(w / 4))
+            rl.draw_rectangle(x, y, int(w) - k, 13, blue)
+            rl.draw_triangle(rl.Vector2(x + int(w) - k, y), rl.Vector2(x + int(w) - k, y + 13), rl.Vector2(x + int(w), y + 6.5), blue)
+            if label is not None:
+                self.text(o, label, rc.x + rc.width + 2, y, colour(self.inherit(o, 'foregroundColor'), rl.BLACK), 11)
+
     def draw_scrollbar(self, o):
         rc = self.rect(o)
-        rl.draw_rectangle_rec(rc, rl.Color(230, 230, 230, 255))
-        rl.draw_rectangle_lines_ex(rc, 1, rl.Color(180, 180, 180, 255))
+        scale = (self.prop(o, 'style') or '').lower() == 'scale'
+        if not scale:
+            rl.draw_rectangle_rec(rc, rl.Color(230, 230, 230, 255))
+            rl.draw_rectangle_lines_ex(rc, 1, rl.Color(180, 180, 180, 255))
         try:
             a = float(self.prop(o, 'startValue') or 0)
             b = float(self.prop(o, 'endValue') or 65535)
@@ -1254,6 +1353,9 @@ class View:
         f = 0 if b == a else max(0.0, min(1.0, (v - a) / (b - a)))
         show = self.on(o, 'showValue')
         label = ('%d' % v) if v == int(v) else ('%.2f' % v)
+        if scale:
+            self.draw_scale(o, rc, f, label if show else None)
+            return
         if rc.width >= rc.height:
             x = rc.x + f * (rc.width - 12)
             top = rc.y + (14 if show else 2)
@@ -1631,7 +1733,7 @@ class View:
                         continue
                     if hasattr(rt, 'log_clicks'):
                         rt.log_clicks.append('key escape')
-                if rt.raw_key(code) and code < 128:
+                if rt.press_code(code) and code < 128:
                     taken.add(code)
         self.capture()
         if rl.is_key_pressed(rl.KEY_F2):

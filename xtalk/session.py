@@ -9,7 +9,7 @@ Steps (one line each, the first word says what):
     click OBJECT | click X,Y        a click (mouseDown, mouseUp)
     type TEXT                       typed the way a window does, one key a frame (\\b Backspace, \\n Return, \\t Tab)
     key K                           one key pressed for a frame and let go (K = a character, a key code, or a name:
-                                    space return backspace tab escape left right up down shift control alt)
+                                    space return backspace tab escape f1..f12 left right up down shift control alt)
     hold K / release K              a key held down from now on (the keysDown) / let go
     frames N                        N frames (the game runs; timers and send ... in run)
     eval EXPR                       the value, as the card's script sees it, every global visible
@@ -57,7 +57,7 @@ def is_game(target):
 KEY_CHARS = {'space': ' ', 'return': '\n', 'enter': '\n', 'backspace': '\b', 'tab': '\t'}
 ARROWS = {65361: 'left', 65362: 'up', 65363: 'right', 65364: 'down'}
 KEY_CODES = {'escape': 65307, 'left': 65361, 'up': 65362, 'right': 65363, 'down': 65364, 'shift': 65505,
-             'control': 65507, 'alt': 65513}
+             'control': 65507, 'alt': 65513, **{'f%d' % n: 65469 + n for n in range(1, 13)}}
 
 
 def key_code(k):
@@ -165,7 +165,7 @@ class Session:
                 rt.test_keys = list(rt.test_keys) + [code]
                 if len(ch) == 1:
                     rt.type_char(ch)             # rawKeyDown, then keyDown (or Backspace...) unless it was taken
-                elif not rt.raw_key(code) and code in ARROWS:
+                elif not rt.press_code(code) and code in ARROWS:
                     rt.special_key(ARROWS[code])  # arrowKey (a field's caret; else the card, navigationArrows)
                 self.frames(1)
                 rt.test_keys = [k for k in rt.test_keys if k != code]

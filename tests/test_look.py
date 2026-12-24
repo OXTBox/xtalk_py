@@ -65,6 +65,22 @@ for theme in sys.argv[1:2]:
     check(theme + ' look: a new colour shows in the next frame', px(60, 90), (90, 20, 20))
     r2.run('hide field "Q"')
     check(theme + ' look: hidden in the next frame', px(60, 90), (18, 20, 28))
+    # measured 24 Dec 2026 in OXT-Beyond's Windows pictures of the Energy Editor
+    r2.run('create field "L"\nset the opaque of field "L" to true\nset the rect of field "L" to 10,60,90,120\nset the threeD of field "L" to false\nset the showBorder of field "L" to true\n'
+           'set the borderColor of field "L" to "70,70,86"\nset the backgroundColor of field "L" to "22,22,28"\nset the hiliteColor of field "L" to "64,224,255"\n'
+           'set the margins of field "L" to 4\nset the listBehavior of field "L" to true\nset the lockText of field "L" to true\n'
+           'put "a" & cr & "b" into field "L"\nset the hilitedLine of field "L" to 1')
+    check(theme + ' look: a flat border is 2 thick, a chosen line has the hiliteColor', (px(10, 100), px(11, 100), px(12, 100), px(60, 66)),
+          ((70, 70, 86), (70, 70, 86), (22, 22, 28), (64, 224, 255)))
+    r2.run('hide field "L"\ncreate scrollbar "Z"\nset the style of scrollbar "Z" to "scale"\nset the showValue of scrollbar "Z" to false\n'
+           'set the startValue of scrollbar "Z" to 0\nset the endValue of scrollbar "Z" to 100\nset the rect of scrollbar "Z" to 10,60,110,80\nset the thumbPosition of scrollbar "Z" to 50')
+    check(theme + ' look: a slider is a line and a blue thumb, the stack shows behind', (px(20, 64), px(20, 71), px(60, 64)),
+          ((18, 20, 28), (231, 234, 234), (0, 120, 215)))
+    r2.run('hide scrollbar "Z"\ncreate group "G"\nset the rect of group "G" to 10,60,60,120\nset the lockLoc of group "G" to true\n'
+           'create graphic "R" in group "G"\nset the style of graphic "R" to "rectangle"\nset the filled of graphic "R" to true\n'
+           'set the backgroundColor of graphic "R" to "200,10,10"\nset the lineSize of graphic "R" to 0\nset the rect of graphic "R" to 20,70,100,140')
+    check(theme + ' look: a locked group cuts off what is outside it', (px(40, 100), px(80, 100), px(40, 130)),
+          ((200, 10, 10), (18, 20, 28), (18, 20, 28)))
     if theme == 'light':
         r2.G['gg'] = g
         r2.run('global gG\ncreate image "M"\nset the fileName of image "M" to gG\nset the loc of image "M" to 150,160')

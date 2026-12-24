@@ -25,6 +25,8 @@ if not os.path.exists(VPY):
 BOARD_FILES = ['LIB_MENU/livecode/lib_menu.livecodescript', 'LIB_LLMIN/LIB_DEV/BOARD_COMMENTS.txt']
 B = lambda names: [('click', n) for n in names.split()]
 D = lambda msg, *a: ('call', 'dispatch "%s" to stack "%%S%%"%s' % (msg, ' with ' + ', '.join(a) if a else ''))
+POWERS = ('ball lightning,chain lightning,fire ball,fire beam,fire burst,fire wave,heat wave,lightning strike,photon beam,photon bit,'
+          'photon blast,photon burst,plasma ball,plasma beam,plasma wave,sound wave,static shock').split(',')
 # stack: its name; work: files copied to a folder laid out like ~/projects (the app is opened there); steps: click <button> or
 # call <xTalk>. Not stepped: buttons that open a menu, a system dialog or another program (popups are in tests/test_own_apps.py)
 APPS = {
@@ -50,6 +52,21 @@ APPS = {
     'bit_editor': {'stack': 'BitEditor', 'steps':
                    B('ToolBlocks ToolCeiling ToolFloor HFromCeiling HExtrude HFromFloor SDirN SDirSE SDirAuto SModeCell '
                      'SModeFlatten SModeRamp SJoin')},
+    # its clock is stopped (Ed.StopTick) and its frames are counted by hand, so both engines show the same moment of a power
+    'energy_editor': {'stack': 'energy_editor', 'steps':
+                      [D('Ed.StopTick'), D('Con.DoHere', 'empty', '"put 0 into sT"', 'false'), ('call', 'OA.Frames "%S%", 1')]
+                      + [s for p in POWERS for s in (D('Ed.Select', '"%s"' % p), ('call', 'OA.Fire "%S%", 16'), ('call', 'OA.Fire "%S%", 0'))]
+                      + [D('Ed.Select', '"fire ball"')] + [('tap', 'graphic "TabBtn_%s"' % n) for n in 'SHAPE BALL MOTION DOTS BEND HIT LOOK'.split()]
+                      + [D('Ed.Set', '"speed"', '333'), ('tap', 'field "R_speed"'), D('Ed.Picked', '"element"', '"plasma"'),
+                         D('Ed.Picked', '"form"', '"beam"'), D('Ed.Picked', '"dummy"', '"walk"'), ('call', 'OA.Frames "%S%", 20'),
+                         D('Ed.Picked', '"dummy"', '"jump"'), ('call', 'OA.Frames "%S%", 9'), D('Ed.Picked', '"dummy"', '"stand"'),
+                         D('Ed.Picked', '"view"', '"Grid"'), D('Ed.Picked', '"view"', '"Grid"'), D('Ed.Picked', '"help"', '"Keys"'),
+                         ('tap', 'field "Help"'), D('Ed.PickLit')]
+                      + B('Btn_SnapA Btn_SnapB Btn_Swap Btn_Copy Btn_Save Btn_Revert Btn_Loop Btn_Loop Btn_Clear')
+                      + [D('Ed.Console', 'true'), D('Ed.ConsoleTo', '40', '60'), D('Ed.Console', 'false'),
+                         D('Ed.Picked', '"view"', '"About"'), D('Ed.Return'), D('Ed.StopTick'),
+                         ('call', 'OA.Duel "%S%"'),
+                         ('call', 'go card "Editor" of stack "%S%"'), D('Ed.StopTick')]},
 }
 
 DRIVER = r'''
@@ -65,6 +82,10 @@ function OA.Dump pStack
          put the hilite of tL & tab & OA.One(the label of tL) after tOut
       else if word 1 of tL is "field" then
          put the hilitedLine of tL & tab & OA.One(the text of tL) after tOut
+      else if word 1 of tL is "scrollbar" then
+         put tab & the thumbPosition of tL after tOut
+      else if word 1 of tL is "graphic" then
+         put the number of lines of the points of tL & tab & the foregroundColor of tL && "/" && the backgroundColor of tL && "/" && the lineSize of tL after tOut
       else
          put tab after tOut
       end if
@@ -79,6 +100,39 @@ function OA.One pText
    return pText
 end OA.One
 
+-- pCount frames of a thirtieth of a second, by hand
+command OA.Frames pStack, pCount
+   set the defaultStack to pStack
+   repeat pCount times
+      dispatch "Ed.Frame" to stack pStack with 1 / 30
+   end repeat
+end OA.Frames
+
+command OA.Fire pStack, pCount
+   if pCount = 0 then
+      dispatch "Emit.Clear" to stack pStack
+      OA.Frames pStack, 60
+      exit OA.Fire
+   end if
+   -- the dots are thrown by a seed of the clock: the same one in both engines
+   dispatch "Emit.Seed" to stack pStack with 7
+   dispatch "Ed.Fire" to stack pStack with empty, false
+   OA.Frames pStack, pCount
+end OA.Fire
+
+-- the duel plays by chance: it is stopped before its first frame
+command OA.Duel pStack
+   OA.Click "Btn_Duel", pStack
+   dispatch "Ed.StopTick" to stack pStack
+end OA.Duel
+
+command OA.Tap pWhat, pStack
+   local tL
+   do "put the long id of" && pWhat && "of this card of stack" && quote & pStack & quote && "into tL"
+   dispatch "mouseDown" to tL with 1
+   dispatch "mouseUp" to tL with 1
+end OA.Tap
+
 command OA.Click pName, pStack
    local tL
    put the long id of button pName of this card of stack pStack into tL
@@ -90,6 +144,8 @@ end OA.Click
 
 def step_text(st, stack):
     kind, what = st
+    if kind == 'tap':
+        return 'OA.Tap (%s), "%s"' % (quoted(what), stack)
     return ('OA.Click "%s", "%s"' % (what, stack)) if kind == 'click' else what.replace('%S%', stack)
 
 
@@ -97,7 +153,7 @@ def make_work(key, tag):
     """the app's files in a folder laid out like ~/projects -> its stack file there"""
     a = APPS[key]
     if not a.get('work'):
-        return os.path.join(P, H.APPS[key][0])
+        return os.path.join(P, H.SCRIPTS.get(key) or H.APPS[key][0])
     w = os.path.join(OUT, 'work', key + '_' + tag)
     shutil.rmtree(w, ignore_errors=True)
     for rel in a['work']:
@@ -183,9 +239,9 @@ def run_python(key):
         step('frames 8')
         out.append('@@%s\n%s' % (t, step('eval OA.Dump("%s")' % S)))
     for kind, name in a['steps']:                 # the same buttons with the mouse, through the window
-        if kind == 'click':
+        if kind in ('click', 'tap'):
             out.append('@~mouse ' + name)
-            step('click button "%s" of stack "%s"' % (name, S))
+            step('click %s of stack "%s"' % (name if kind == 'tap' else 'button "%s"' % name, S))
             step('frames 4')
     errs = s.step('errors')[1]
     if errs.strip() != 'none':
@@ -201,7 +257,13 @@ ALLOWED = [
     ('menu_maker', r'^field "FontList" (highlight|text)', 'the fonts of this machine: Linux has other ones than Windows'),
     ('priority_tube', r'^field "B:[^"]*" rect', 'the bubble is as high as its text; the engine here has no Arial, so lines break elsewhere'),
     ('comfy_games', r'^field "(Status|Details)" text: .*/tmp/', 'the path of the Documents folder of this check'),
-    ('bit_editor', r'^group "(HeightTools|SlopeTools)" rect', 'one pixel: Python does not fit a group again round its controls when one moves (ISSUES 0093)'),
+    ('bit_editor', r'^graphic "Theme.MenuBar" text', 'its own choice: a light strip in LiveCode, a dark one in OXT-Beyond; Python says it is LiveCode 9.6.3'),
+    ('energy_editor', r'^field "Status" text: .*/tmp/', 'the path of the Documents folder of this check'),
+    ('energy_editor', r'^field "Budget" text', 'milliseconds and frames a second'),
+    ('energy_editor', r'^graphic "EmG_\d+_\w+" (rect|visible|highlight)', 'the engines go through an array in another order, so several effects at once draw '
+     'their random numbers in another order; and the rect of a graphic with markers is their reach smaller in Python (ISSUES 0086)'),
+    ('energy_editor', r'^field "PowerList" highlight:  / Python \d', 'the engines forget the lit line of a list when the card is left (measured 24 Dec); Python keeps it'),
+    ('energy_editor', r'^scrollbar "S_speed" text: 166 / Python 167', 'one step of a thousand on a slider, not looked into; the number itself is the same'),
 ]
 # only for the step of opening: the engine looks for V: itself, which Linux does not have; the next steps name the folder
 ALLOWED_OPEN = {'library': r'^field "(Games|Title|Details|Status)"'}

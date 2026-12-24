@@ -447,6 +447,10 @@ class StackHost(Host):
             o.props['visible'] = 'false'
         st.ids[new_id] = o
         parent.children.append(o)
+        if parent.type == 'group':
+            parent.changed_inside()
+        if typ == 'group' and (t is None or t.rect == self.TEMPLATE_RECT):
+            o.changed_inside()                 # empty: as big as its margins
         rt.changed = True
         return self.long_id(o)                 # by its ids, the groups it is in too (measured 20 Dec)
 
@@ -572,6 +576,8 @@ class StackHost(Host):
         if o.type == 'card' and len(holder.children) == 1:
             raise XtError("delete: can't delete the last card")
         holder.children.remove(o)
+        if holder.type == 'group':
+            holder.changed_inside()
         gone = {id(x) for x in [o] + o.flat()}
         for x in [o] + o.flat():
             o.stack.ids.pop(x.id, None)
@@ -699,7 +705,7 @@ class StackHost(Host):
         """the controlAtLoc of "x,y": control N of the card (measured 22 Dec); empty on the card itself"""
         x, y = ints(point, 2)
         o = self.rt.control_at(x, y, self.rt.work_stack.current)
-        return 'control %s' % self.obj_prop(o, 'number') if o is not None else ''
+        return 'control %d' % (o.card.flat().index(o) + 1) if o is not None else ''      # among all controls, not its own kind
 
     def regular(self, o):
         """the corners of a regular graphic, turned by its angle"""
@@ -923,7 +929,7 @@ class StackHost(Host):
     # looked up for every object of every frame, and nothing but its properties and the defaults decide them
     STEADY = frozenset("""style opaque showborder margins vscrollbar scrollbarwidth fixedlineheight textfont textstyle textsize
         textalign textheight visible filled linesize disabled listbehavior locktext dontwrap traversalon blendlevel threed
-        showname menumode""".split())
+        showname menumode borderwidth tabstops lockloc""".split())
 
     def obj_prop(self, o, p):
         if p in self.STEADY:
@@ -1091,14 +1097,34 @@ class StackHost(Host):
             self.rt.engine_message(o, 'menuPick', [lines[new - 1], was if mode in ('tabbed', 'option', 'combobox') else ''])
             self.rt.target = keep
 
+    MOVES_IN_GROUP = frozenset(GEOMETRY | {'points', 'relativepoints', 'linesize', 'visible', 'vis', 'margins', 'showborder',
+                                           'borderwidth', 'lockloc', 'text', 'filename', 'angle', 'style'})
+
+    @staticmethod
+    def in_group(o):
+        """what a group must know of a control in it: its place, and whether it is shown; None: it is in no group"""
+        if o.type in ('card', 'stack') or o.parent is None or o.parent.type != 'group':
+            return None
+        return tuple(o.rect), str(next((o.props[k] for k in o.props.keys_for('visible')), 'true')).lower()
+
     def set_prop(self, desc, prop, value, key=None):
         if desc and key is None and prop.lower() == 'menuhistory':
             o = self.resolve(desc)
             if o.type == 'button' and str(self.obj_prop(o, 'style')).lower() == 'menu':
                 self.set_history(o, value)
                 return None
-        r = self._set_prop(desc, prop, value, key)
         p = prop.lower()
+        o = old = None
+        if desc and key is None and p in self.MOVES_IN_GROUP:      # a group's rect fits its controls (model.GroupObj)
+            o = self.resolve(desc)
+            if o.type == 'group' and p == 'lockloc':
+                o.rect                         # locked as it is now
+            old = self.in_group(o)
+        r = self._set_prop(desc, prop, value, key)
+        if old is not None and self.in_group(o) != old:
+            o.parent.changed_inside()
+        elif o is not None and o.type == 'group' and p in ('margins', 'showborder', 'borderwidth'):
+            o.changed_inside()
         if p in ('filled', 'opaque') and desc and key is None:
             o = self.resolve(desc)             # one and the same setting on a graphic (measured 22 Dec)
             if o.type == 'graphic':
@@ -1193,6 +1219,10 @@ class StackHost(Host):
         if p in GEOMETRY:
             old = list(o.rect)
             self.set_geometry(o, p, value)
+            if o.type == 'group':              # what is in it goes along with its topLeft, keeping its size (measured 24 Dec)
+                new = o.rect
+                self.rt.move_inside(o, new[0] - old[0], new[1] - old[1])
+                return
             self.move_points(o, old)
             if o.type == 'image' and not to_num(o.props.get('angle', 0) or 0) % 360:
                 o.unturned = None              # moved/resized while not turned: the next turn starts from here
@@ -1233,11 +1263,12 @@ class StackHost(Host):
             p = 'visible'
         k, _ = o.stack.default(o.type, p)
         if k is not None or p in ('label', 'visible', 'hilited', 'backgroundcolor', 'foregroundcolor', 'textsize',
-                                  'textfont', 'textstyle', 'textheight', 'bordercolor', 'blendlevel', 'icon', 'style'):
+                                  'textfont', 'textstyle', 'textheight', 'bordercolor', 'blendlevel', 'icon', 'style',
+                                  'hilitecolor', 'tabstops'):
             o.props[k or {'backgroundcolor': 'backgroundColor', 'foregroundcolor': 'foregroundColor',
                           'hilited': 'hilited', 'textsize': 'textSize', 'textfont': 'textFont',
                           'textstyle': 'textStyle', 'textheight': 'textHeight', 'bordercolor': 'borderColor',
-                          'blendlevel': 'blendLevel'}.get(p, prop)] = value
+                          'blendlevel': 'blendLevel', 'hilitecolor': 'hiliteColor', 'tabstops': 'tabStops'}.get(p, prop)] = value
             return
         d = self.custom_of(o, create=True)
         ck = next((k for k in d if k.lower() == p), prop)
@@ -1454,7 +1485,12 @@ class StackHost(Host):
         if real:
             m = self.line_margin(o)
             xs, ys = [q[0] for q in real], [q[1] for q in real]
-            o.rect = [min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m]
+            r = [min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m]
+            for i in (0, 1) if str(self.obj_prop(o, 'style')).lower() == 'polygon' else ():
+                if r[i + 2] - r[i] < 8:        # a polygon is never thinner than 8, round its middle (measured 24 Dec)
+                    r[i] = (r[i] + r[i + 2] + 1) // 2 - 4
+                    r[i + 2] = r[i] + 8
+            o.rect = r
 
     def set_points(self, o, value, relative):
         m = self.line_margin(o) if relative else 0
@@ -1462,9 +1498,10 @@ class StackHost(Host):
         pts = []
         for line in str(value).split('\n'):
             if line.strip() == '':
-                pts.append(None)
+                if pts and pts[-1] is not None:      # none before the first point, and several are one (measured 24 Dec)
+                    pts.append(None)
                 continue
-            nums = [int(math.floor(to_num(p) + 0.5)) for p in line.split(',')]
+            nums = [int(math.floor(v + 0.5)) if v >= 0 else -int(math.floor(0.5 - v)) for v in map(to_num, line.split(','))]
             for k in range(0, len(nums) - 1, 2):      # "x,y,x,y..." on one line: pairs (measured 25 Nov)
                 pts.append([nums[k] + dx, nums[k + 1] + dy])
             if len(nums) % 2:                         # an odd number left over: a break (an empty line)
@@ -1568,7 +1605,10 @@ class StackHost(Host):
                         rt.shown_before.append(rt.default_stack)      # a script went to it while it was hidden: now it shows
                         rt.default_stack, rt.changed = o, True
                     return ''
+                was = self.in_group(o)
                 o.props['visible'] = 'true' if name == 'show' else 'false'
+                if was is not None and self.in_group(o) != was:
+                    o.parent.changed_inside()
                 rt.changed = True
             return ''
         if name in ('lock', 'unlock') and [str(w).lower() for w in es + words] == ['messages']:   # a bare word: its own name
