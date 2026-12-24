@@ -823,3 +823,15 @@ look 32, 23, 32. An opaque or menu button does take the stack's.
   lines is still 2. One return at the end is no empty line.
 - An array handed to a handler is that handler's own, whatever changes meanwhile (the script local or global it came from, a deeper handler):
   tests/borrow_cases.txt, 25 cases. Handed as a value AND as an @ parameter in the same call, the value stays as it was.
+
+## Fields, clicks, floating windows (24 Dec 2026; OXT-Beyond and 9.6.3 agree)
+- A whole new text (put into, set the text, set the htmlText, sort) scrolls the field to its top. `put after`, `put before` and changing one line keep the scroll,
+  never past the end of the text.
+- The clickLoc, clickLine, clickText, clickChunk and clickField hold the last mouse press. Right of a line's end: the line, but no word. Below the last line: nothing.
+  In a list field the clickText is the whole line.
+- `the hilitedText` is the text of the hilited lines.
+- `the effective backgroundColor` (and the other colours and text properties) is the object's own, else its group's, its card's, its stack's.
+- A message sent to an object in another stack runs with that stack as the defaultStack; afterwards the old one is back, unless the handler set it itself.
+- `palette stack X` does not make an invisible stack visible. Its `mode` is 4 either way.
+- `field i + 12` is field (i + 12), not the text of field i plus 12.
+- `word 1 to -1 of char 3 to -1 of x` does not compile: put brackets round the inner chunk.
