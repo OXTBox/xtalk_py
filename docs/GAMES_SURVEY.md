@@ -63,6 +63,8 @@ keeps the array (before, it arrived empty: the sequencer's clip settings).
 
 (24 Dec 2026, em-01: 68 games with FireflyJar, the same two with errors. Played while other tests ran: its speeds do not count.)
 
+(24 Dec 2026, fa-01: 68 games, the same two with errors.)
+
 **The slow ones**, one game at a time on a quiet machine, 600 frames, frames a second:
 
 | Game | 26 Nov (4 at a time, no glow) | processor, now | graphics card, now |
