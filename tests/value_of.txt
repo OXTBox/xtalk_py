@@ -1,0 +1,15 @@
+local a, t
+create stack "Rx"
+set the defaultStack to "Rx"
+create field "F"
+put "line 1" & cr & "two x" into field "F"
+put "line 2 of field 1" into t
+put the value of t & "|" after a
+put value(t) & "|" after a
+put the value of (t) & "|" after a
+put "line 2 of field 1" into field "F"
+put the value of field "F" & "|" after a
+put "3+4" into t
+put the value of t & "|" after a
+put the value of line 1 of t & "|" after a
+return a

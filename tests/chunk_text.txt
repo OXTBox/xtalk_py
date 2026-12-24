@@ -1,0 +1,11 @@
+local a
+create stack "Rx"
+set the defaultStack to "Rx"
+create field "F"
+put "line 1" & cr & "two" into field "F"
+set the text of line 2 of field "F" to "zz"
+put field "F" & "|" after a
+set the text of word 1 of field "F" to "zz"
+put field "F" & "|" after a
+put the text of line 2 of field "F" after a
+return a

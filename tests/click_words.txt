@@ -1,0 +1,44 @@
+global gCL
+local tSt, i, tY, tV
+put empty into gCL
+create stack "ClT"
+set the rect of stack "ClT" to -900,100,-500,500
+go stack "ClT"
+set the defaultStack to "ClT"
+create field "A"
+create field "F"
+repeat for each item i in "A,F"
+if i is "A" then set the rect of field i to 10,10,210,110
+if i is "F" then set the rect of field i to 10,130,210,230
+set the text of field i to "one two" & cr & "three four five" & cr & "six" & cr & cr & "last-word here."
+set the lockText of field i to true
+set the dontWrap of field i to true
+set the fixedLineHeight of field i to true
+set the textHeight of field i to 16
+set the script of field i to "on mouseDown" & cr & "global gCL" & cr & "CLsay " & quote & "down" & quote & cr & "end mouseDown" & cr & "on mouseUp" & cr & "CLsay " & quote & "up" & quote & cr & "end mouseUp"
+end repeat
+set the listBehavior of field "F" to true
+put "on CLsay w@global gCL@put w && the short name of the target && the clickLoc & ! | ! & the clickLine & ! | ! & the clickText & ! | ! & the clickChunk & ! | ! & the clickField & cr after gCL@end CLsay" into tSt
+replace "@" with cr in tSt
+replace "!" with quote in tSt
+set the script of stack "ClT" to tSt
+repeat for each item i in "A,F"
+put 10 into tY
+if i is "F" then put 130 into tY
+put tY + 12 into tV
+click at 16,tV
+put tY + 28 into tV
+click at 60,tV
+put tY + 28 into tV
+click at 190,tV
+put tY + 60 into tV
+click at 16,tV
+put tY + 76 into tV
+click at 60,tV
+put tY + 95 into tV
+click at 20,tV
+end repeat
+click at 300,300
+put the clickLoc & cr after gCL
+put "card:" && the clickLoc & "|" & the clickLine & "|" & the clickText & "|" & the clickChunk & "|" & the clickField & cr after gCL
+return gCL

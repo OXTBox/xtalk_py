@@ -1,0 +1,50 @@
+local tT, i, n
+create stack "ScT"
+set the defaultStack to "ScT"
+create field "F"
+set the rect of field "F" to 0,0,200,100
+set the dontWrap of field "F" to true
+set the vScrollbar of field "F" to true
+set the fixedLineHeight of field "F" to true
+set the textHeight of field "F" to 20
+repeat with i = 1 to 100
+put "line" && i & cr after tT
+end repeat
+put tT into field "F"
+set the vScroll of field "F" to 800
+put "x" & cr after field "F"
+put "after:" && the vScroll of field "F" & cr after tLog
+put "x" & cr before field "F"
+put "before:" && the vScroll of field "F" & cr after tLog
+put "x" & cr after line 2 of field "F"
+put "after line 2:" && the vScroll of field "F" & cr after tLog
+put "x" into line 1 to -1 of field "F"
+put "into all lines:" && the vScroll of field "F" & cr after tLog
+set the vScroll of field "F" to 50
+put "short text:" && the vScroll of field "F" & cr after tLog
+set the vScroll of field "F" to -50
+put "below 0:" && the vScroll of field "F" & cr after tLog
+put tT into field "F"
+set the vScroll of field "F" to 800
+sort lines of field "F"
+put "sort:" && the vScroll of field "F" & cr after tLog
+set the vScroll of field "F" to 800
+replace "line" with "row" in field "F"
+put "replace:" && the vScroll of field "F" & cr after tLog
+set the vScroll of field "F" to 800
+set the textColor of line 3 of field "F" to "red"
+put "colour of a line:" && the vScroll of field "F" & cr after tLog
+set the hilitedLine of field "F" to 3
+put "hilitedLine:" && the vScroll of field "F" & cr after tLog
+set the height of field "F" to 1900
+put "taller:" && the vScroll of field "F" & cr after tLog
+set the height of field "F" to 100
+set the vScroll of field "F" to 800
+set the text of line 3 of field "F" to "zz"
+put "set the text of a line:" && the vScroll of field "F" & cr after tLog
+set the hScroll of field "F" to 20
+put tT into field "F"
+put "hScroll:" && the hScroll of field "F" & cr after tLog
+put empty into field "F"
+put "empty:" && the vScroll of field "F" & cr after tLog
+return tLog

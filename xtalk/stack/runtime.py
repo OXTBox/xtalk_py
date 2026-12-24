@@ -274,6 +274,7 @@ class StackRuntime:
         self.started = []              # programs shell() started (.py scripts), for tests to wait on
         self.last_down = None          # (object, clock, x, y) of the last press: a quick second one is a double click
         self.double = False            # this press is the second of a double click
+        self.last_click = None              # the last press: (x, y, field, line, first char, end char) (the clickLoc, clickLine ...)
         self.scroll_drag = None        # a field whose scrollbar the mouse is dragging
         self.thumb_drag = None         # a scrollbar / slider whose thumb the mouse is dragging
         self.focused = None            # the field being typed into
@@ -885,6 +886,7 @@ class StackRuntime:
         self.mouse = (x, y)
         self._enter_leave()            # the mouse came here before it pressed
         o = self.control_at(x, y) or self.default_stack.current
+        self.set_click(o, x, y)
         if hasattr(self, 'log_clicks'):
             self.log_clicks.append('%s at %d,%d%s' % (self.host.name_of(o, 'short'), x, y, '' if button == 1 else ' (button %s)' % button))
         if button != 1:                # right / middle: only the message (no selecting, dragging or menu opening)
@@ -1012,15 +1014,10 @@ class StackRuntime:
         if not 0 <= r < len(rows):
             return None
         _, a, b = rows[r]
-        rel = x - (o.rect[0] + self.field_pads(o)[0])
-        if rel < 0 or rel >= self.text_width(o, a, b):
+        p = self.char_under(o, x, a, b)
+        if p is None or p >= len(o.styles):
             return None                # beside the text: no link
-        p = a                          # the character under the point (not the caret's gap)
-        while p + 1 < b and self.text_width(o, a, p + 1) <= rel:
-            p += 1
         n = len(o.text)
-        if p >= n or o.text[p] == '\n' or p >= len(o.styles):
-            return None
         st = o.styles[p] or styled.PLAIN
         if 'link' not in st[0]:
             return None
@@ -1263,6 +1260,58 @@ class StackRuntime:
         rows = self.field_rows(o)
         r = self.row_at(o, y)
         return rows[r][0] if 0 <= r < len(rows) else 0
+
+    def set_click(self, o, x, y):
+        """remember what a press hit, for the clickLoc, clickLine, clickText, clickChunk and clickField. Measured 24 Dec in
+        LiveCode 9.6.3 (real clicks, a locked field and a list field): a list gives its whole line as the text, any other
+        field the word under the mouse; beside the text or on an empty line there is a line but no text; below the last
+        line only the field is left; on anything that is no field all are empty."""
+        self.last_click = (x, y, None, 0, 0, 0)
+        if o.type != 'field' or self.in_field_scrollbar(o, x, y):
+            return
+        self.last_click = (x, y, o, 0, 0, 0)
+        rows = self.field_rows(o)
+        r = self.row_at(o, y)
+        if not 0 <= r < len(rows):
+            return
+        n, a, b = rows[r]
+        s = e = 0
+        if self.host.obj_prop(o, 'listbehavior') == 'true':
+            s = next(i for m, i, _ in rows if m == n)
+            e = o.text.find('\n', s)
+            e = len(o.text) if e < 0 else e
+        else:
+            p = self.char_under(o, x, a, b)
+            if p is not None and self.word_char(o.text[p]):
+                s, e = p, p + 1
+                while s > 0 and self.word_char(o.text[s - 1]):
+                    s -= 1
+                while e < len(o.text) and self.word_char(o.text[e]):
+                    e += 1
+        self.last_click = (x, y, o, n, s, e)
+
+    @staticmethod
+    def word_char(ch):
+        return ch.isalnum() or ch == '_'
+
+    def char_under(self, o, x, a, b):
+        """the char of the row a..b under window x (not the caret's gap); None: beside the text"""
+        rel = x - (o.rect[0] + self.field_pads(o)[0])
+        if rel < 0 or rel >= self.text_width(o, a, b):
+            return None
+        p = a
+        while p + 1 < b and self.text_width(o, a, p + 1) <= rel:
+            p += 1
+        return p if p < len(o.text) and o.text[p] != '\n' else None
+
+    def clamp_scroll(self, o):
+        """a field never stays scrolled past its text: at most formattedHeight - height (measured 24 Dec, both engines)"""
+        cur = self.field_metrics(o)[3]
+        if cur:
+            new = max(0, min(self.field_max_scroll(o), cur))
+            if new != cur:
+                o.props['vScroll'] = str(new)
+                self.changed = True
 
     def in_field_scrollbar(self, o, x, y):
         sbw = self.field_metrics(o)[4]

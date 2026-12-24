@@ -818,6 +818,24 @@ class StackHost(Host):
             return rt.default_stack.name if 0 <= x < int(w or 0) and 0 <= y < int(h or 0) else ''
         if p in ('files', 'folders', 'detailed files', 'detailed folders'):   # of the defaultFolder
             return self.list_dir(p.split()[-1], detailed=p.startswith('detailed'))
+        if p in ('clickloc', 'clickh', 'clickv', 'clickfield', 'clickline', 'clicktext', 'clickchunk'):
+            if rt.last_click is None:
+                return ''
+            x, y, f, line, s, e = rt.last_click
+            if p == 'clickloc':
+                return '%d,%d' % (x, y)
+            if p in ('clickh', 'clickv'):
+                return str(int(x if p == 'clickh' else y))
+            if f is None or f.card is None:
+                return ''
+            if p == 'clicktext':
+                return f.text[s:e] if line else ''
+            n = next((i for i, c in enumerate([c for c in f.card.flat() if c.type == 'field'], 1) if c is f), 0)
+            if p == 'clickfield':
+                return 'field %d' % n
+            if p == 'clickline':
+                return 'line %d of field %d' % (line, n) if line else ''
+            return 'char %d to %d of field %d' % (s + 1, e, n) if e > s else ''
         if p == 'mouseloc':
             return '%d,%d' % rt.mouse
         if p in ('mouseh', 'mousev'):
@@ -1148,6 +1166,13 @@ class StackHost(Host):
                     o.props['label'] = lines[n - 1]
         return r
 
+    @staticmethod
+    def scroll_home(o):
+        if o.type == 'field':
+            for k in ('vScroll', 'hScroll'):
+                if k in o.props:
+                    o.props[k] = '0'
+
     def _set_prop(self, desc, prop, value, key=None):
         p = prop.lower()
         if not desc:
@@ -1161,7 +1186,11 @@ class StackHost(Host):
             if str(self.obj_prop(o, 'style')).lower() in ('line', 'polygon', 'curve'):
                 self.fit_points(o)
             return
-        return self._set_prop_of(o, desc, p, prop, value, key)
+        r = self._set_prop_of(o, desc, p, prop, value, key)
+        if o.type == 'field' and p in ('rect', 'rectangle', 'height', 'textheight', 'textsize', 'bottomright', 'top', 'bottom') \
+                and 'vScroll' in o.props:
+            self.rt.clamp_scroll(o)            # a taller field: its text can not stay scrolled past the end (measured 24 Dec)
+        return r
 
     def _set_prop_of(self, o, desc, p, prop, value, key):
         if p in EFFECTS:
@@ -1247,10 +1276,19 @@ class StackHost(Host):
             o.text = value
             o.styles = None                    # put into a field: its styles go (measured 26 Nov), its pictures too
             o.image_sources = {}               # (measured 12 Dec)
+            self.scroll_home(o)                # a whole new text shows from its top (measured 24 Dec, both engines)
             return
         if p == 'htmltext':
             o.text, o.styles = styled.from_html(value)
             o.image_sources = {}
+            self.scroll_home(o)
+            return
+        if p == 'vscroll' and o.type == 'field':
+            try:
+                o.props['vScroll'] = str(int(float(value)))
+            except ValueError:
+                raise XtError('set: vScroll is not a number')
+            self.rt.clamp_scroll(o)            # never past the text's end (measured 24 Dec)
             return
         cp = canon(p)
         for k in o.props.keys_for(cp):
@@ -1283,6 +1321,7 @@ class StackHost(Host):
         o = self.resolve(desc)
         old = o.text
         if mode == 'sort':
+            self.scroll_home(o)                # measured 24 Dec, both engines
             last = getattr(self, 'last_sort', None)
             if last and last[0] == old and (o.styles is not None or o.image_sources):
                 _, spans, order, d = last
@@ -1320,6 +1359,8 @@ class StackHost(Host):
             o.image_sources = {(i if i < s else i + d): v for i, v in o.image_sources.items() if i < s or i >= e}
         o.text = o.text[:s] + new + o.text[e:]
         self.rt.changed = True
+        if o.type == 'field' and 'vScroll' in o.props:
+            self.rt.clamp_scroll(o)            # a chunk put keeps the scroll, unless the text grew too short for it
 
     def set_chunk_prop(self, desc, s, e, prop, value):
         o = self.resolve(desc)
@@ -1708,7 +1749,9 @@ class StackHost(Host):
             return ''
         if name == 'go':
             return self.go(' '.join(v for k, v in parts))
-        if name == 'click':
+        if name == 'click':                    # click at x,y (in the shown stack): a press and a release there
+            if es and any(k == 'w' and v == 'at' for k, v in parts):
+                rt.click(ints(es[0] if len(es) < 2 else es[0] + "," + es[1], 2))
             return ''
         if name == 'popup':
             if es:

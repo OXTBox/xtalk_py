@@ -1136,6 +1136,8 @@ class Parser:
             words = [self.peek(n)[1].lower() for n in range(j)]
             self.i += j + 1
             self.accept_word('of')
+            if words == ['value']:                # the value of x = value(x): the value of the clickLine (measured 24 Dec)
+                return ('call', 'value', [self.p_of()])
             return ('propof', ' '.join(words), self.p_of(), None)
         if self.peek()[0] == 'id' and self.obj_no_of(1):  # the width button "x": "of" left out (measured)
             w2 = self.next()[1].lower()

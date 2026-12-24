@@ -1,0 +1,39 @@
+local tT, i, tS, n
+create stack "ScT"
+set the defaultStack to "ScT"
+create field "F"
+set the rect of field "F" to 0,0,200,100
+set the dontWrap of field "F" to true
+set the vScrollbar of field "F" to true
+set the fixedLineHeight of field "F" to true
+set the textHeight of field "F" to 20
+repeat with i = 1 to 100
+put "line" && i & cr after tT
+end repeat
+put tT into field "F"
+repeat for each item n in "2,3,50,0"
+set the vScroll of field "F" to 800
+put the vScroll of field "F" & " -> " after tLog
+put line 1 to n of tT into field "F"
+put n && "lines:" && the vScroll of field "F" && the formattedHeight of field "F" & cr after tLog
+put tT into field "F"
+put "all again:" && the vScroll of field "F" & cr after tLog
+end repeat
+set the vScroll of field "F" to 800
+put "x" into line 3 of field "F"
+put "a line put:" && the vScroll of field "F" & cr after tLog
+delete line 5 to 100 of field "F"
+put "lines deleted:" && the vScroll of field "F" & cr after tLog
+set the text of field "F" to tT
+set the vScroll of field "F" to 800
+set the htmlText of field "F" to "<p>a</p><p>b</p>"
+put "html:" && the vScroll of field "F" & cr after tLog
+put tT into field "F"
+set the vScroll of field "F" to 800
+set the htmlText of field "F" to the htmlText of field "F"
+put "same html:" && the vScroll of field "F" & cr after tLog
+set the text of field "F" to tT
+put "same text:" && the vScroll of field "F" & cr after tLog
+set the vScroll of field "F" to 99999
+put "too far:" && the vScroll of field "F" && the formattedHeight of field "F" & cr after tLog
+return tLog
