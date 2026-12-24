@@ -397,12 +397,35 @@ check('typing after bold text is bold', E('the htmlText of field "F"'), '<p><b>a
 
 R('put "aaa bbb ccc ddd eee" & cr & "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" & cr & "short" into field "F"')
 rows = rt.field_rows(f)
-check('word wrap: a line wraps at spaces, a long word is cut (7 px a char headless)',
+check('word wrap: a line wraps at spaces, a long word is cut (7 px a char headless); room = width - both margins (measured 24 Dec)',
       [f.text[a:b] for _, a, b in rows],
-      ['aaa bbb ', 'ccc ddd ', 'eee', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxx', 'short'])
+      ['aaa bbb ', 'ccc ddd ', 'eee', 'xxxxxxx', 'xxxxxxx', 'xxxxxxx', 'xxxxxxx', 'xxxxxxx', 'xxx', 'short'])
+# where the text stands: margins, border and tabs (formattedRect, 24 Dec 2026, 9.6.3 and OXT-Beyond the same)
+for marg, bord, width, want in (('8', 'false', 2, (8, 4)), ('8', 'true', 1, (7, 3)), ('0', 'true', 4, (2, -2)),
+                                ('2,3,2,0', 'true', 2, (2, -1)), ('4,7,2,0', 'false', 4, (4, 3)), ('10,12,14,16', 'true', 4, (12, 10))):
+    R('set the margins of field "F" to "%s"\nset the showBorder of field "F" to %s\nset the borderWidth of field "F" to %d' % (marg, bord, width))
+    check('text starts at: margins %s, border %s %d' % (marg, bord, width), rt.field_pads(f)[:2], want)
+R('set the margins of field "F" to 8\nset the borderWidth of field "F" to 2')
+for stops, want in (('150', [150, 300, 450]), ('150,230,300', [150, 230, 300]), ('20,40', [20, 40, 60]), ('50,60,200', [50, 60, 200]),
+                    ('', [56, 112, 168])):
+    R('put "a" & tab & "b" & tab & "c" & tab & "d" into field "F"\nset the tabStops of field "F" to "%s"' % stops)
+    check('tabs end at the stops: %s' % (stops or 'none, every 8 spaces'), [int(rt.text_width(f, 0, i)) for i in (2, 4, 6)], want)
+R('put "a long first column" & tab & "b" into field "F"\nset the tabStops of field "F" to "50,100"')
+check('text past the last stop: on by the last step', int(rt.text_width(f, 0, 20)), 150)
+check('tabStops is no custom property', 'tabstops' in E('the customKeys of field "F"').lower(), False)
+R('set the tabStops of field "F" to empty\nput "aaa bbb ccc ddd eee" & cr & "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" & cr & "short" into field "F"')
 lh = rt.field_metrics(f)[1]
 check('a wrapped line is one line for clicks', rt.field_line_at(f, int(f.rect[1] + 4 + lh * 2.5)), 1)
 R('set the dontWrap of field "F" to true')
+R('local tF\nput the long id of field "F" into tF\nselect after char 3 of tF')
+check('select after char 3 of a variable that holds the field', (rt.focused is f, rt.sel), (True, (3, 3)))
+R('local tF\nput the long id of field "F" into tF\nselect char 1 to 2 of tF')
+check('select char 1 to 2 of such a variable', rt.sel, (0, 2))
+R('local tF\nput the long id of field "F" into tF\nselect the text of tF')
+check('select the text of such a variable', rt.sel, (0, len(f.text)))
+check('controlAtLoc: control N among all controls (24 Dec, both engines)',
+      rt.host.control_at_loc('%d,%d' % ((f.rect[0] + f.rect[2]) // 2, (f.rect[1] + f.rect[3]) // 2)),
+      'control %d' % (f.card.flat().index(f) + 1))
 check('dontWrap: one row a line', len(rt.field_rows(f)), 3)
 R('set the dontWrap of field "F" to false')
 rt.sel = (2, 2)

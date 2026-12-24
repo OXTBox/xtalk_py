@@ -35,14 +35,16 @@ Status: early, but it runs: the Vibecode3D games, the raylib examples and severa
 has been tried by a person, and known faults are open (BitEditor is too slow to use, there is no color picker, the glow panel does nothing).
 
 `tools/open_app.sh NAME` opens one, made from today's stack: `library` (Vibecode3D Library), `menu_maker` (Menu Screen Maker),
-`project_map`, `priority_tube`, `comfy_games`, `bit_editor`. `tests/test_own_apps.py` opens all six hidden, presses their main buttons
-and compares every control with the real xTalk engine after each step (23 Dec 2026: the same, 69 steps).
+`project_map`, `priority_tube`, `comfy_games`, `bit_editor`, `energy_editor`. `tests/test_own_apps.py` opens all seven hidden, presses their
+main buttons and compares every control with the real xTalk engine after each step (24 Dec 2026: the same but for the differences listed, with
+their reasons, in `tools/own_apps_check.py`).
 
 What is missing or different there:
 - **Saving a stack.** Python can not write a stack file, so `save stack` leaves the file as it is and says "can't open stack file" in
   `the result`. What the apps keep as text (menus, maps, ratings, the Tube's order) is saved as always.
 - **Speed:** BitEditor needs about 5 seconds to open (well under a second in the xTalk engines): Python copies its map each time it is handed over.
-- **Groups** do not fit themselves again round their controls when one moves (BitEditor: a frame one pixel off).
+- **Energy Editor:** Help > AI port says it can not start (no network ports in the Python window), and there is no color picker. It runs at about
+  20 to 45 frames a second, by the power.
 - **Tabs** (Menu Screen Maker) are drawn in our own way, not as Windows draws them.
 - **Fonts:** the font list is that of the computer it runs on; text may break a line elsewhere.
 - Not tried by a test: choosing colours and files in the system's own dialogs, "Make a new one" and "Open in ComfyUI" in Comfy Games.

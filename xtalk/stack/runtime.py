@@ -477,7 +477,8 @@ class StackRuntime:
             return old
         node = {'type': 'stack', 'name': name, 'id': 1001, 'role': 'sub', 'rect': [0, 0, 400, 400],
                 'cards': [{'type': 'card', 'name': '', 'id': 1002, 'number': 1, 'controls': []}]}
-        defaults = self.harvest.manifest.get('typeDefaults', {}) if isinstance(self.harvest.manifest, dict) else {}
+        from .model import LIVECODE_TYPE_DEFAULTS
+        defaults = (self.harvest.manifest.get('typeDefaults') if isinstance(self.harvest.manifest, dict) else None) or LIVECODE_TYPE_DEFAULTS
         st = Stack(node, os.path.dirname(path), defaults)   # LiveCode's defaults for new controls (the bench
                                            # builds its own buttons: their labels and borders need showName...)
         st.mainstack = st                  # a script-only stack is a main stack of its own
@@ -1009,7 +1010,7 @@ class StackRuntime:
         if not 0 <= r < len(rows):
             return None
         _, a, b = rows[r]
-        rel = x - (o.rect[0] + self.field_metrics(o)[2] / 2 + 2)
+        rel = x - (o.rect[0] + self.field_pads(o)[0])
         if rel < 0 or rel >= self.text_width(o, a, b):
             return None                # beside the text: no link
         p = a                          # the character under the point (not the caret's gap)
@@ -1088,6 +1089,22 @@ class StackRuntime:
             sbw = 16
         return size, self.line_height(o, size), m, scroll, sbw
 
+    def field_pads(self, o):
+        """how far the text stands in from the field's rect: left, top, right, bottom. Measured 24 Dec 2026 with the
+        formattedRect (9.6.3 and OXT-Beyond, the same): the margins, 4 less at the top and bottom, and with a shown
+        border as much more as its borderWidth is over 2 (the default)"""
+        ml, mt, mr, mb = self.field_margins(o)
+        d = 0
+        if self.host.obj_prop(o, 'showborder') == 'true':
+            d = self.border_width(o) - 2
+        return ml + d, mt - 4 + d, mr + d, mb - 4 + d
+
+    def border_width(self, o):
+        try:
+            return max(0, int(float(self.host.obj_prop(o, 'borderwidth') or 2)))
+        except ValueError:
+            return 2
+
     def field_margins(self, o):
         """left, top, right, bottom: margins is one number for all four, or four items (default 8)"""
         v = [x.strip() for x in str(self.host.obj_prop(o, 'margins') or '8').split(',')]
@@ -1115,8 +1132,43 @@ class StackRuntime:
     def text_width(self, o, a, b):
         """the width of characters a..b of field o, run by run in their own styles; a char with an imageSource is
         as wide as its picture (measured 12 Dec)"""
+        if '\t' in o.text[a:b]:                      # a tab reaches to the next stop, counted from the line's start
+            s = o.text.rfind('\n', 0, a) + 1
+            return self._x_at(o, s, b) - self._x_at(o, s, a)
+        return self._runs_width(o, a, b)
+
+    def _runs_width(self, o, a, b):
         return sum(self.measure(o, o.text[i:j], st) if img is None else img.width
                    for i, j, st, img in self.field_pieces(o, a, b))
+
+    def _x_at(self, o, s, p):
+        """how far character p stands from the start s of its line, tabs counted"""
+        x, i = 0, s
+        while i < p:
+            j = o.text.find('\t', i, p)
+            if j < 0:
+                return x + self._runs_width(o, i, p)
+            x = self.next_tab(o, x + self._runs_width(o, i, j))
+            i = j + 1
+        return x
+
+    def next_tab(self, o, x):
+        """where a tab at x ends (from the text's left). Measured 24 Dec 2026, 9.6.3 and OXT-Beyond, the same: the
+        tabStops are places, not widths; after the last one they go on at its distance from the one before (a single
+        stop: its own); no tabStops: every eight spaces"""
+        try:
+            stops = [float(v) for v in str(self.host.obj_prop(o, 'tabstops') or '').split(',') if v.strip()]
+        except ValueError:
+            stops = []
+        if not stops:
+            stops = [max(1.0, 8 * float(self.measure(o, ' ')))]
+        for v in stops:
+            if v > x:
+                return v
+        step = stops[-1] - (stops[-2] if len(stops) > 1 else 0)
+        if step <= 0:
+            return x + max(1.0, float(self.measure(o, ' ')))
+        return stops[-1] + step * (int((x - stops[-1]) // step) + 1)
 
     def field_pieces(self, o, a, b):
         """characters a..b of field o split into (start, end, style, None), and (i, i + 1, style, image) for a char
@@ -1148,8 +1200,10 @@ class StackRuntime:
         width unless dontWrap is true (a new field wraps: measured). A word too long for a row is cut."""
         size, lh, m, scroll, sbw = self.field_metrics(o)
         wrap = self.host.obj_prop(o, 'dontwrap') != 'true'
-        avail = o.width - m - 4 - sbw
-        key = (o.text, id(o.styles), avail, size, wrap, self.measure_key, o.image_sources)
+        pl, _, pr, _ = self.field_pads(o)
+        avail = o.width - pl - pr - sbw
+        key = (o.text, id(o.styles), avail, size, wrap, self.measure_key, o.image_sources,
+               self.host.obj_prop(o, 'tabstops') if '\t' in o.text else '')
         c = self._rows.get(id(o))
         if c is not None and c[0] == key:
             return c[1]
@@ -1191,8 +1245,8 @@ class StackRuntime:
 
     def row_at(self, o, y):
         """the row index under window y (may be out of range)"""
-        size, lh, m, scroll, _ = self.field_metrics(o)
-        return int((y - (o.rect[1] + m / 2 - scroll)) // lh)
+        _, lh, _, scroll, _ = self.field_metrics(o)
+        return int((y - (o.rect[1] + self.field_pads(o)[1] - scroll)) // lh)
 
     def row_of(self, o, p):
         """the row the caret at char p is in (at a wrap, the later row)"""
@@ -1214,7 +1268,8 @@ class StackRuntime:
 
     def field_max_scroll(self, o):
         size, lh, m, scroll, sbw = self.field_metrics(o)
-        return max(0, int(len(self.field_rows(o)) * lh + m - o.height))
+        _, pt, _, pb = self.field_pads(o)
+        return max(0, int(len(self.field_rows(o)) * lh + pt + pb - o.height))
 
     def scroll_field(self, o, pixels):
         """the mouse wheel over a field"""
@@ -1242,14 +1297,14 @@ class StackRuntime:
         return a, b
 
     def set_thumb_at(self, o, x, y):
-        """the thumb goes under the mouse (the window draws a 12 px thumb); a change sends scrollbarDrag.
+        """the thumb goes under the mouse (the window draws a 13 px thumb); a change sends scrollbarDrag.
         Whole numbers when both ends are whole: not measured."""
         a, b = self.thumb_range(o)
         l, t, r, btm = o.rect
         if r - l >= btm - t:
-            f = (x - l - 6) / max(1, r - l - 12)
+            f = (x - l - 6.5) / max(1, r - l - 13)
         else:
-            f = (y - t - 6) / max(1, btm - t - 12)
+            f = (y - t - 6.5) / max(1, btm - t - 13)
         v = a + max(0.0, min(1.0, f)) * (b - a)
         v = round(v) if a == int(a) and b == int(b) else round(v, 4)
         text = str(int(v)) if v == int(v) else str(v)
@@ -1375,11 +1430,26 @@ class StackRuntime:
         """move a control (a group with all inside it) by dx,dy pixels"""
         if not (dx or dy):
             return
-        for c in [o] + (o.flat() if o.type == 'group' else []):
-            c.rect = [c.rect[0] + dx, c.rect[1] + dy, c.rect[2] + dx, c.rect[3] + dy]
-            if c.points:
-                c.points = [None if q is None else [q[0] + dx, q[1] + dy] for q in c.points]
+        if o.type == 'group':
+            r = o.rect
+            self.move_inside(o, dx, dy)
+            o.rect = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
+        else:
+            self.shift(o, dx, dy)
         self.changed = True
+
+    def move_inside(self, g, dx, dy):
+        """everything in the group g goes along by dx,dy"""
+        if dx or dy:
+            for c in g.flat():
+                self.shift(c, dx, dy)
+
+    @staticmethod
+    def shift(c, dx, dy):
+        r = c.rect
+        c.rect = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
+        if c.points:
+            c.points = [None if q is None else [q[0] + dx, q[1] + dy] for q in c.points]
 
     def drag(self, start, end, steps=4):
         """for tests: press at start (x,y), move to end in steps, release there"""
@@ -1434,6 +1504,18 @@ class StackRuntime:
         character it would type, View.frame)"""
         f = self.focused
         return self.handled(f or self.default_stack.current, 'rawKeyDown', [str(code)])
+
+    def press_code(self, code):
+        """a key went down, as the engine tells it: rawKeyDown, then for Escape escapeKey and for F1 to F12
+        functionKey N, each unless a script took the one before. True when one took it (em-01, 24 Dec: they never came)"""
+        if self.raw_key(code):
+            return True
+        to = self.focused or self.default_stack.current
+        if code == 65307:
+            return self.handled(to, 'escapeKey')
+        if 65470 <= code <= 65481:
+            return self.handled(to, 'functionKey', [str(code - 65469)])
+        return False
 
     def wheel(self, o, amount):
         """the mouse wheel: LiveCode sends rawKeyDown 65309 (up) / 65308 (down) a notch, to the control under
@@ -1542,7 +1624,7 @@ class StackRuntime:
             elif (name == 'up' and r == 0) or (name == 'down' and r == len(rows) - 1):
                 p = 0 if name == 'up' else len(t)
             else:
-                x = f.rect[0] + self.field_metrics(f)[2] / 2 + 2 + self.text_width(f, a, s)
+                x = f.rect[0] + self.field_pads(f)[0] + self.text_width(f, a, s)
                 p = self.char_in_row(f, rows[r - 1 if name == 'up' else r + 1], x)
             self.sel = (p, p)
         self.changed = True
@@ -1654,8 +1736,7 @@ class StackRuntime:
 
     def char_in_row(self, o, row, x):
         n, a, b = row
-        size, lh, m, scroll, sbw = self.field_metrics(o)
-        rel = x - (o.rect[0] + m / 2 + 2)
+        rel = x - (o.rect[0] + self.field_pads(o)[0])
         p = a
         while p < b and self.text_width(o, a, p + 1) - self.text_width(o, p, p + 1) / 2 < rel:
             p += 1

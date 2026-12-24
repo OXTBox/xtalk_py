@@ -750,15 +750,20 @@ class Interp:
             return self.host.select(None, 'none', 0, 0)
         n = nodes[0]
         mode = words[0] if words and words[0] in ('after', 'before') else 'all'
-        if n[0] == 'propof' and n[1] == 'text' and n[2][0] == 'obj':
-            return self.host.select(self.desc(n[2], fr), mode, 0, 0)
+        if n[0] == 'propof' and n[1] == 'text':
+            d = self.desc(n[2], fr) if n[2][0] == 'obj' else to_text(self.ev(n[2], fr))
+            return self.host.select(d, mode, 0, 0)
         if n[0] == 'chunk' and n[4][0] == 'chunk':         # char 2 of line 1 of field F
             r = self.field_chunk(n, fr)
             return self.host.select(r[0], mode, r[1], r[2]) if r else None
-        if n[0] == 'chunk' and n[4][0] == 'obj':
+        if n[0] == 'chunk':
             kind, a, b, inner = n[1], n[2], n[3], n[4]
-            desc = self.desc(inner, fr)
-            text = to_text(self.ev(inner, fr))
+            if inner[0] == 'obj':
+                desc = self.desc(inner, fr)
+                text = to_text(self.ev(inner, fr))
+            else:                              # char 3 of pField: the variable holds the field's name (LIB_ig3d's console)
+                desc = to_text(self.ev(inner, fr))
+                text = to_text(self.host.get_prop(desc, 'text'))
             a2, b2 = self.range(a, b, fr, kind, text)
             sp = ch.spans(text, kind, **self.delims())
             r = ch._range(len(sp), a2, a2 if b is None else b2)

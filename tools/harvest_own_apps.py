@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """harvest_own_apps.py - our own apps as harvests the Python window can open, read from today's stack files (tg-09).
 
-    python3 -I tools/harvest_own_apps.py [KEY ...]     harvest these (default: all six), at the same time, no window
+    python3 -I tools/harvest_own_apps.py [KEY ...]     harvest these (default: all), at the same time, no window
     python3 -I tools/harvest_own_apps.py --check       which harvests are older than their stack or script (exit 1: some)
 
 Each goes to run_files/own_apps/<KEY>/ (not in git; made again whenever its stack changes). The harvester is LIB_XTJSON's own,
 run on OXT-Beyond's Linux engine without a screen (OXT-BEYOND/tests/oxt_headless.py); the stack file is only read, with its
 messages locked, from a copy, so nothing of the app runs and nothing is written beside it.
+
+An app that is a script alone (no stack file: it builds its window itself when it opens, as the Energy Editor does) needs no
+harvester: its folder is one empty card with that script (SCRIPTS below).
 """
-import concurrent.futures, json, os, shutil, sys, tempfile
+import concurrent.futures, json, os, re, shutil, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P = os.path.dirname(ROOT)
 OUT = os.path.join(ROOT, 'run_files', 'own_apps')
@@ -24,6 +27,35 @@ APPS = {
     'bit_editor': ('LIB_BIT/editor/BitEditor.livecode', 'LIB_BIT/editor/livecode/editor_stack.livecodescript'),
 }
 
+# KEY: a script-only stack; its first line, script "Name", is the stack's name
+SCRIPTS = {
+    'energy_editor': 'LIB_EMITTERS/energy_editor.livecodescript',
+}
+
+
+def script_only(key):
+    """the folder of an app that is a script alone"""
+    path = os.path.join(P, SCRIPTS[key])
+    text = open(path, encoding='utf-8').read()
+    m = re.match(r'\s*script\s+"([^"]+)"', text)
+    if not m:
+        return key, False, 'FAILED no first line script "Name" in ' + path
+    name, dest = m.group(1), os.path.join(OUT, key)
+    shutil.rmtree(dest, ignore_errors=True)
+    os.makedirs(os.path.join(dest, 'scripts'))
+    with open(os.path.join(dest, 'scripts', 'stack.livecodescript'), 'w', encoding='utf-8') as f:
+        f.write(text)
+    with open(os.path.join(dest, 'stack_main.json'), 'w', encoding='utf-8') as f:
+        json.dump({'type': 'stack', 'name': name, 'id': 1001, 'role': 'main', 'rect': [0, 0, 400, 400], 'props': {},
+                   'script': {'file': 'scripts/stack.livecodescript'},
+                   'cards': [{'type': 'card', 'name': '', 'id': 1002, 'number': 1, 'controls': []}]}, f)
+    with open(os.path.join(dest, 'manifest.json'), 'w', encoding='utf-8') as f:
+        json.dump({'format': 'livecode-harvest', 'formatVersion': 2, 'mainStack': name, 'typeDefaults': {}, 'errors': [],
+                   'sourceFile': '//wsl$/Ubuntu' + path, 'sourceTime': os.stat(path).st_mtime,
+                   'stacks': [{'name': name, 'role': 'main', 'file': 'stack_main.json', 'cards': 1, 'controls': 0}]}, f)
+    return key, True, 'a script alone, %d lines -> %s' % (text.count('\n'), dest)
+
+
 BODY = '''local tName, tSum
 lock messages
 create invisible stack "XT_HarvestLib"
@@ -37,8 +69,12 @@ put the result into tSum
 return tSum & return & harvestErrors()
 '''
 
+KEYS = list(APPS) + list(SCRIPTS)
+
 
 def harvest(key):
+    if key in SCRIPTS:
+        return script_only(key)
     sys.path.insert(0, os.path.join(P, 'OXT-BEYOND', 'tests'))
     import oxt_headless
     stack = os.path.join(P, APPS[key][0])
@@ -92,7 +128,7 @@ def stale(key):
     man = os.path.join(OUT, key, 'manifest.json')
     if not os.path.isfile(man):
         return 'no harvest'
-    stack, script = APPS[key]
+    stack, script = (SCRIPTS[key], None) if key in SCRIPTS else APPS[key]
     if abs(json.load(open(man, encoding='utf-8')).get('sourceTime', 0) - os.stat(os.path.join(P, stack)).st_mtime) > 1:
         return 'the stack changed since: harvest it again'
     if script:
@@ -103,11 +139,11 @@ def stale(key):
 
 def main(a):
     if '--check' in a:
-        old = {k: stale(k) for k in APPS}
+        old = {k: stale(k) for k in KEYS}
         for k, why in old.items():
             print('%-14s %s' % (k, why or 'up to date'))
         return 1 if any(old.values()) else 0
-    keys = [k for k in a if k in APPS] or list(APPS)
+    keys = [k for k in a if k in KEYS] or KEYS
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(len(keys)) as ex:
         for key, ok, text in ex.map(harvest, keys):

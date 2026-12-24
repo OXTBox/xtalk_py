@@ -197,6 +197,8 @@ class Obj:
 
     def __init__(self, kind, node, stack=None, parent=None):
         self.type = kind
+        if kind == 'group':
+            self.__class__ = GroupObj           # its rect fits what is in it
         self.node = node
         self.name = node.get('name', '')
         self.id = int(node.get('id', 0))
@@ -369,6 +371,63 @@ def oxt_look(source, name):
             return name.lower() in [x.strip().lower() for x in f if x.strip() and not x.startswith('#')]
     except OSError:
         return False
+
+
+class GroupObj(Obj):
+    """a group: its rect fits its visible controls again after one of them changed (measured 24 Dec 2026, 9.6.3 and OXT-Beyond
+    the same; was ISSUES 0093): theirs, and out by the margins and by a shown border. Not with lockLoc true. Worked out only when
+    somebody asks: a game moves hundreds of graphics of a group in one frame"""
+    unfit = False
+
+    @property
+    def rect(self):
+        if self.unfit:
+            self.unfit = False
+            self._fit()
+        return self._rect
+
+    @rect.setter
+    def rect(self, v):
+        self.unfit = False
+        self._rect = v
+
+    def own_prop(self, p, default):
+        for k in self.props.keys_for(p):
+            return str(self.props[k])
+        for k, v in self.custom.items():       # a stack without type defaults keeps it there
+            if k.lower() == p:
+                return str(v)
+        _, d = self.stack.default('group', p) if self.stack is not None else (None, None)
+        return default if d is None or d == '' else str(d)
+
+    def locked(self):
+        return self.own_prop('lockloc', 'false').lower() == 'true'
+
+    def changed_inside(self):
+        """a control in it was made, moved, shown, hidden or deleted, or its own margins changed"""
+        g = self
+        while g is not None and g.type == 'group' and not g.locked():
+            g.unfit = True
+            g = g.parent
+
+    def _fit(self):
+        rs = [c.rect for c in self.children if str(next((c.props[k] for k in c.props.keys_for('visible')), 'true')).lower() != 'false']
+        try:
+            m = [int(float(x)) for x in self.own_prop('margins', '4').split(',')]
+        except ValueError:
+            m = [4]
+        m = m * 4 if len(m) < 4 else m
+        if self.own_prop('showborder', 'false').lower() == 'true':
+            try:
+                b = int(float(self.own_prop('borderwidth', '2')))
+            except ValueError:
+                b = 2
+            m = [x + b for x in m]
+        if rs:
+            self._rect = [min(r[0] for r in rs) - m[0], min(r[1] for r in rs) - m[1], max(r[2] for r in rs) + m[2], max(r[3] for r in rs) + m[3]]
+        elif not self.children:                # empty: only its margins, at the top left it has
+            l, t = self._rect[:2]
+            self._rect = [l, t, l + m[0] + m[2], t + m[1] + m[3]]
 
 
 class Harvest:

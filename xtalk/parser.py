@@ -331,15 +331,16 @@ class Parser:
         name, _, rest = parts[0][1][1].strip().partition(' ')
         if not rest.strip() or name.lower() in self.SEND_STATEMENTS or not name.replace('.', '').replace('_', '').isalnum():
             return parts
+        rest = rest.strip()
         try:
             st = parse_statements('dispatch "x" to y with ' + rest)
+            args = [p for p in st[0][2][4:] if p != ('w', ',')] if len(st) == 1 and st[0][0] == 'cmd' else []
         except XtError:
-            return parts
-        if len(st) != 1 or st[0][0] != 'cmd':
-            return parts
-        args = [p for p in st[0][2][4:] if p != ('w', ',')]
+            args = []
         if not args or any(p[0] != 'e' for p in args):
-            return parts
+            if len(rest.split()) != 1 or ',' in rest or '"' in rest:
+                return parts
+            args = [('e', ('str', rest))]      # send "arrowKey down", send "keyDown `": no value, so the word itself (measured 24 Dec)
         return [('e', ('str', name)), ('w', self.SEND_ARGS)] + args + [('w', self.SEND_END)] + parts[1:]
 
     SEND_ARGS, SEND_END = '#args', '#end'

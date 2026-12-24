@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Our own six apps in the Python window (tg-09), hidden.
+"""Our own seven apps in the Python window (tg-09), hidden.
 
     .venv/bin/python -I tests/test_own_apps.py
 
@@ -161,6 +161,144 @@ def bit():
     clean(s, 'BitEditor')
 
 
+def energy():
+    """the Energy Editor as a person uses it: the mouse and the keys through the window (em-01, 24 Dec)"""
+    s = O.open_python('energy_editor')
+    rt = s.rt
+    S = ' of stack "energy_editor"'
+    s.step('frames 20')
+    V = lambda e: ev(s, 'value("%s", stack "energy_editor")' % e)
+    text = lambda n: ev(s, 'the text of field "%s" of card "Editor"%s' % (n, S))
+    rect = lambda d: rt.host.resolve(d + ' of card "Editor"' + S).rect
+    mid = lambda r: ((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
+
+    def list_line(n):
+        r = rect('field "PowerList"')
+        s.step('click %d,%d' % (r[0] + 30, r[1] + 3 + 14 * n - 7))
+
+    # powers: keys, the list, the arrows in it; picking one changes nothing in it
+    s.step('key 3')
+    ck('Energy: key 3 picks the third power', V('sPower'), 'fire ball')
+    before = ev(s, 'Power.Text("heat wave")')
+    list_line(7)
+    ck('Energy: a click in the list picks', V('sPower'), 'heat wave')
+    ck('Energy: picking changes nothing in the power', ev(s, 'Power.Text("heat wave")'), before)
+    s.step('key down')
+    s.step('frames 4')
+    ck('Energy: the arrow down in the list picks the next', V('sPower'), 'lightning strike')
+    for _ in range(3):
+        s.step('key up')
+    s.step('frames 4')
+    ck('Energy: three times up', V('sPower'), 'fire burst')
+    s.step('key 3')
+    ck('Energy: the number keys still pick after the list had a click', V('sPower'), 'fire ball')
+    # Space: a tap fires; held, a beam lasts and a ball charges until it is let go
+    s.step('key space')
+    s.step('frames 25')
+    ck('Energy: Space fires', int(ev(s, 'item 1 of Emit.Counts()')) > 0)
+    s.step('frames 200')
+    ck('Energy: and it ends', ev(s, 'item 1 of Emit.Counts()'), '0')
+    s.step('key 4')
+    ck('Energy: key 4 is the beam', V('sPower'), 'fire beam')
+    rt.test_keys = [32]
+    rt.type_char(' ')
+    s.step('frames 120')
+    ck('Energy: Space held, the beam lasts', V('sHeld') != '')
+    rt.test_keys = []
+    s.step('frames 90')
+    ck('Energy: let go, it ends', (V('sHeld'), ev(s, 'item 1 of Emit.Counts()')), ('', '0'))
+    s.step('click 600,200')
+    s.step('frames 12')
+    ck('Energy: a click on the stage fires there', V('sCastTo'), '600,200')
+    s.step('click button "Btn_Clear"' + S)
+    for k, n in (('h', 'true'), ('h', 'false')):
+        s.step('key ' + k)
+        ck('Energy: H, the help is there: ' + n, ev(s, 'the visible of field "Help"' + S), n)
+    # sliders and typed numbers
+    s.step('key 3')
+    s.step('click graphic "TabBtn_MOTION"' + S)
+    ck('Energy: a tab shows its rows', (ev(s, 'the visible of group "Tab_MOTION"' + S), ev(s, 'the visible of group "Tab_LOOK"' + S)), ('true', 'false'))
+    r = rect('scrollbar "S_speed"')
+    rt.drag(mid(r), (r[2] - 2, mid(r)[1]))
+    ck('Energy: a slider dragged to its end', (ev(s, 'Power.Get("fire ball", "speed")'), text('N_speed')), ('2000', '2000'))
+    s.step('click field "N_speed"' + S)
+    rt.sel = (0, len(rt.focused.text)) if rt.focused is not None else rt.sel
+    s.step('type 3')
+    s.step('type 45\\n')
+    ck('Energy: a typed number, and the digits picked no power', (ev(s, 'Power.Get("fire ball", "speed")'), V('sPower')), ('345', 'fire ball'))
+    s.step('click field "R_speed"' + S)
+    ck("Energy: a click on the row's name undoes it", ev(s, 'Power.Get("fire ball", "speed")') != '345')
+    s.step('click field "CostTable"' + S)
+    f = rt.focused
+    at = f.text.index('\t15\t') + 1
+    rt.sel = (at, at + 2)
+    s.step('type 77')
+    s.step('click button "Btn_Clear"' + S)
+    rt.set_focus(None)
+    s.step('frames 3')
+    ck('Energy: a cost typed in the table', ev(s, 'Power.Get("ball lightning", "cost")'), '77')
+    ck('Energy: the slider SPEED slows it', (rt.drag(mid(rect('scrollbar "Slow"')), (rect('scrollbar "Slow"')[0] + 1, mid(rect('scrollbar "Slow"'))[1])), V('sSlow'))[1], '0.1')
+    rt.drag((rect('scrollbar "Slow"')[0] + 6, mid(rect('scrollbar "Slow"'))[1]), (rect('scrollbar "Slow"')[2] - 1, mid(rect('scrollbar "Slow"'))[1]))
+    ck('Energy: and back', V('sSlow'), '1')
+    s.step('key escape')
+    ck('Energy: Escape pauses', (V('sPaused'), ev(s, 'the visible of field "PauseNote"' + S)), ('true', 'true'))
+    s.step('frames 25')
+    s.step('key escape')
+    ck('Energy: and goes on', V('sPaused'), 'false')
+    s.step('frames 25')
+    # menus and their check marks
+    for m in ('Power', 'Element', 'Form', 'View', 'Help'):
+        k = len(rt.menus)
+        rt.menu_choices = []
+        s.step('click graphic "Menu_%s"%s' % (m, S))
+        ck('Energy: the menu %s opens' % m, len(rt.menus) > k and len(rt.menus[-1][1]) > 1)
+    rt.menu_choices = ['plasma']
+    s.step('click graphic "Menu_Element"' + S)
+    ck('Energy: an element picked', ev(s, 'Power.Get("fire ball", "element")'), 'plasma')
+    rt.menu_choices = ['Grid']
+    s.step('click graphic "Menu_View"' + S)
+    ck('Energy: View > Grid', ev(s, 'the visible of graphic "Grid"' + S), 'false')
+    # the console: F4, a word filled in, a line run, dragged by its bar with all that is in it, Escape gives the keys back
+    s.step('key f4')
+    s.step('frames 3')
+    ck('Energy: F4 shows the console and gives it the keys', (ev(s, 'the visible of group "Console"' + S), rt.focused is not None and rt.focused.name), ('true', 'ConIn'))
+    s.step('type put 6 * 7\\n')
+    ck('Energy: a line runs', text('ConOut').split('\n')[-1], '42')
+    s.step('type Ed.Select "sound wave"\\n')
+    ck("Energy: the editor's own handlers run", V('sPower'), 'sound wave')
+    r, i = rect('graphic "ConBar"'), rect('field "ConIn"')
+    rt.drag((r[0] + 100, r[1] + 9), (r[0] + 40, r[1] - 191))
+    r2, i2 = rect('graphic "ConBar"'), rect('field "ConIn"')
+    ck('Energy: the console is dragged by its bar, its line with it', (r2[0] - r[0], r2[1] - r[1], i2[0] - i[0], i2[1] - i[1]), (-60, -200, -60, -200))
+    s.step('click field "ConIn"' + S)
+    s.step('key escape')
+    s.step('frames 25')
+    s.step('key 1')
+    ck('Energy: Escape gives the keys back, no pause', (V('sPower'), V('sPaused is true')), ('ball lightning', 'false'))
+    s.step('click button "ConClose"' + S)
+    ck('Energy: X hides the console', ev(s, 'the visible of group "Console"' + S), 'false')
+    # save, the duel and back
+    s.step('click button "Btn_Copy"' + S)
+    s.step('click button "Btn_Save"' + S)
+    ck('Energy: Save says where', text('Status').startswith('Saved ball lightning 2 to '))
+    ck('Energy: a file is there', [x for d in os.walk(os.path.join(s.folder, 'files')) for x in d[2] if x.endswith('.power.txt')], ['ball_lightning_2.power.txt'])
+    s.step('click button "Btn_Duel"' + S)
+    s.step('frames 120')
+    ck('Energy: the duel runs', ('error' in ev(s, 'the text of field "Du_Info" of card "Duel"' + S), ev(s, 'the short name of this card' + S)), (False, 'Duel'))
+    s.step('run go card "Editor"' + S)
+    s.step('frames 5')
+    s.step('click button "Btn_Fire"' + S)
+    s.step('frames 25')
+    ck('Energy: back from the duel it fires again', int(ev(s, 'item 1 of Emit.Counts()')) > 0)
+    ck('Energy: no error in a frame', 'error' in text('Status'), False)
+    # the AI port: on or a reason in the status line, never an error window
+    rt.menu_choices, rt.dialog_answers = ['AI port'], ['Turn on']
+    s.step('click graphic "Menu_Help"' + S)
+    s.step('frames 5')
+    ck('Energy: AI port: the reason it can not, in the status line', 'no sockets in the Python runtime' in text('Status'))
+    clean(s, 'Energy')
+
+
 def boards():
     s = O.open_python('priority_tube')
     s.step('frames 20')
@@ -194,7 +332,7 @@ def library():
 
 
 if __name__ == '__main__':
-    PARTS = {'maker': maker, 'comfy': comfy, 'bit': bit, 'boards': boards, 'library': library}
+    PARTS = {'maker': maker, 'comfy': comfy, 'bit': bit, 'boards': boards, 'energy': energy, 'library': library}
     if sys.argv[1:2] and sys.argv[1] in PARTS:
         PARTS[sys.argv[1]]()
         print('%d of %d' % (n - len(bad), n))
