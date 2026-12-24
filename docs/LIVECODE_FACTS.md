@@ -816,3 +816,10 @@ look 32, 23, 32. An opaque or menu button does take the stack's.
 - `send "arrowKey down"`, ``send "keyDown `"``: a word after the message's name that is no value arrives as that word.
 - `select after char 3 of tField`, with the field's long id in tField, works like the field itself.
 - `the controlAtLoc` gives `control N`, N counted among all controls of the card, not among its own kind.
+
+## 24 Dec 2026 (fa-01): points and arrays (OXT-Beyond and 9.6.3 without a screen, both the same)
+
+- `set the points`: an empty line at the END stays, once: "1,1 / 10,10 / (empty)" reads back as "1,1", "10,10" and a return; the number of its
+  lines is still 2. One return at the end is no empty line.
+- An array handed to a handler is that handler's own, whatever changes meanwhile (the script local or global it came from, a deeper handler):
+  tests/borrow_cases.txt, 25 cases. Handed as a value AND as an @ parameter in the same call, the value stays as it was.

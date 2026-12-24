@@ -65,6 +65,8 @@ class ObjInterp(Runtime):
         CASE[0] = keep
         self.rt, self.obj = rt, obj
         self.script_of = script_of         # a behavior's context: the button / stack whose script this is
+        if script_of is not None:          # a call from a behavior may find the object's own handler first: copy (borrow.py)
+            self.may_borrow = False
         self.G = rt.G
         self.host = rt.host
         self.props = rt.props

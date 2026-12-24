@@ -32,17 +32,20 @@ Status: early, but it runs: the Vibecode3D games, the raylib examples and severa
 ## Our own apps in the Python window
 
 **Status, 23 December 2026: looked over once, not ready to ship.** They open and their main buttons work; not every game and button
-has been tried by a person, and known faults are open (BitEditor is too slow to use, there is no color picker, the glow panel does nothing).
+has been tried by a person, and known faults are open (BitEditor is slow, there is no color picker, the glow panel does nothing).
 
 `tools/open_app.sh NAME` opens one, made from today's stack: `library` (Vibecode3D Library), `menu_maker` (Menu Screen Maker),
-`project_map`, `priority_tube`, `comfy_games`, `bit_editor`, `energy_editor`. `tests/test_own_apps.py` opens all seven hidden, presses their
+`project_map`, `priority_tube`, `comfy_games`, `bit_editor`, `energy_editor`, `face_studio`. `tests/test_own_apps.py` opens all eight hidden, presses their
 main buttons and compares every control with the real xTalk engine after each step (24 Dec 2026: the same but for the differences listed, with
 their reasons, in `tools/own_apps_check.py`).
 
 What is missing or different there:
 - **Saving a stack.** Python can not write a stack file, so `save stack` leaves the file as it is and says "can't open stack file" in
   `the result`. What the apps keep as text (menus, maps, ratings, the Tube's order) is saved as always.
-- **Speed:** BitEditor needs about 5 seconds to open (well under a second in the xTalk engines): Python copies its map each time it is handed over.
+- **Speed:** BitEditor needs about 2 seconds to open and 0.6 for a click on its map (the xTalk engines: well under a second to open). Until
+  24 Dec it was 4 and 2.8: arrays a handler only reads are no longer copied (`xtalk/borrow.py`).
+- **Face Studio:** every line drawn is the same as in the xTalk engine, but the mesh look takes about 0.35 seconds to redraw (engine: 0.09), so
+  the face follows a dragged slider in steps.
 - **Energy Editor:** Help > AI port says it can not start (no network ports in the Python window), and there is no color picker. It runs at about
   20 to 45 frames a second, by the power, and the duel (SPELL SPLAT) at about 20.
 - **Tabs** (Menu Screen Maker) are drawn in our own way, not as Windows draws them.

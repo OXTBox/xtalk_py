@@ -148,6 +148,8 @@ NUMBER_FORMAT = ['0.######']          # the numberFormat property; the Interp ke
 def fmt_num(n):
     """number -> text the way LiveCode shows it: whole numbers plain, others with the
     decimals of numberFormat (default 0.######: up to 6, trailing zeros dropped)"""
+    if type(n) is float and n.is_integer():       # the usual case first (infinity is none)
+        return str(int(n))
     if isinstance(n, bool):
         return 'true' if n else 'false'
     if n != n:

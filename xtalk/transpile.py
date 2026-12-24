@@ -637,10 +637,12 @@ def translate_script(text, source='<script>', fast=False, byref_fns=()):
            'from xtalk.pyrt import *  # noqa: F401,F403', '', '']
     table = []
     unsets = {}
-    info = None
+    info, reads = None, {}
     if fast:
         from .fastgen import ScriptInfo
+        from .borrow import borrowed
         info = ScriptInfo(handlers, top, sglobals, byref_fns, sbelow)
+        reads = borrowed(handlers)
     for key, (kind, name, params, body, byref) in handlers.items():
         fn = _pyname(name, used)
         src = None
@@ -667,8 +669,8 @@ def translate_script(text, source='<script>', fast=False, byref_fns=()):
         out.append(src)
         out.append('')
         out.append('')
-        table.append('    rt.handlers[%s] = (%s, %s, %s, None, %s, %s)' % (
-            _r(key), _r(kind), _r(name), _r(list(params)), _r(list(byref)), fn))
+        table.append('    rt.handlers[%s] = (%s, %s, %s, None, %s, %s%s)' % (          # the last two: borrow.py
+            _r(key), _r(kind), _r(name), _r(list(params)), _r(list(byref)), fn, ', frozenset(%s), %s' % reads[key] if key in reads else ''))
     if unsets:
         out[3:3] = ['U_%s = Unset(%s)' % (re.sub(r'\W', '_', n), _r(unsets[n])) for n in sorted(unsets)] + ['', '']
     g = Gen()

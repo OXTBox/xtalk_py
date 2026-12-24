@@ -152,6 +152,8 @@ def combine_value(v, mode, d1=None, d2=None):
     return d1.join(str(k) + d2 + el(k) for k in keys)
 
 class Interp:
+    may_borrow = os.environ.get('XTALK_BORROW', '1') != '0'      # 0: every array parameter is copied (to compare)
+
     def __init__(self, script=''):
         self.handlers = {}
         self.G = {}                     # global variables
@@ -248,12 +250,16 @@ class Interp:
             pl = {p.lower() for p in params}
             c = self._sgc[name] = (sg, params, frozenset(g for g in sg if g not in pl))
         fr.globals.update(c[2])
+        shared = byref
+        if len(h) > 6 and self.may_borrow:      # parameters it only reads, and nobody writes meanwhile: no copy either (borrow.py)
+            shared = h[6]
         for i, p in enumerate(params):    # full number kept (measured); an array is copied, except for a
             a = args[i] if i < len(args) else ''    # @parameter: that IS the caller's variable (no copy: Dot Maze's
-            fr.vars[p.lower()] = copy.deepcopy(a) if isinstance(a, dict) and i not in byref else a   # dots, 26 Nov)
+            fr.vars[p.lower()] = copy.deepcopy(a) if isinstance(a, dict) and i not in shared else a   # dots, 26 Nov)
         try:
             if pyfn is not None:
-                return pyfn(self, fr)
+                r = pyfn(self, fr)
+                return copy.deepcopy(r) if shared is not byref and h[7] and isinstance(r, dict) else r
             self.exec_block(body, fr)
         except Return as r:
             return r.v               # a returned number keeps its full value (measured 25 Nov)

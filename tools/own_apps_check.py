@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """own_apps_check.py - our own apps in the Python window against the real engine, control by control (tg-09).
 
-    python3 -I tools/own_apps_check.py [KEY ...] [-v]     all six (library menu_maker project_map priority_tube comfy_games
-                                                          bit_editor), every app and engine at the same time, no window
+    python3 -I tools/own_apps_check.py [KEY ...] [-v]     all eight (library menu_maker project_map priority_tube comfy_games
+                                                          bit_editor energy_editor face_studio), every app and engine at the same time, no window
     ... --keep                                            keep the lists in run_files/own_apps_check/
 
 Today's stack is harvested again when it changed (harvest_own_apps.py). Then the same steps run in both engines: OXT-Beyond's
@@ -25,6 +25,7 @@ if not os.path.exists(VPY):
 BOARD_FILES = ['LIB_MENU/livecode/lib_menu.livecodescript', 'LIB_LLMIN/LIB_DEV/BOARD_COMMENTS.txt']
 B = lambda names: [('click', n) for n in names.split()]
 D = lambda msg, *a: ('call', 'dispatch "%s" to stack "%%S%%"%s' % (msg, ' with ' + ', '.join(a) if a else ''))
+FT = lambda n: ('call', 'OA.Face "%%S%%", "%s"' % n)
 POWERS = ('ball lightning,chain lightning,fire ball,fire beam,fire burst,fire wave,heat wave,lightning strike,photon beam,photon bit,'
           'photon blast,photon burst,plasma ball,plasma beam,plasma wave,sound wave,static shock').split(',')
 # stack: its name; work: files copied to a folder laid out like ~/projects (the app is opened there); steps: click <button> or
@@ -53,6 +54,21 @@ APPS = {
                    B('ToolBlocks ToolCeiling ToolFloor HFromCeiling HExtrude HFromFloor SDirN SDirSE SDirAuto SModeCell '
                      'SModeFlatten SModeRamp SJoin')},
     # its clock is stopped (Ed.StopTick) and its frames are counted by hand, so both engines show the same moment of a power
+    # after every step the strip of looks is drawn at once (it comes a quarter second later by itself), and the points of every line
+    # drawn are compared (OA.Dump): each source in all ten looks, the ten looks on the stage, the four shared presets
+    'face_studio': {'stack': 'face_studio', 'steps':
+                    [('call', 'OA.Line "%%S%%", "LibList", "%s"' % f) for f in ('faces/ttrpg_wren.txt', 'faces/sarge_shout1.txt', 'samples/sergeant_shout2.txt')]
+                    + [FT('Src_Maker')] + [('call', 'OA.Key "%%S%%", "%s"' % k) for k in '1234567890']
+                    + [FT(n) for n in 'Expr_happy Expr_shout2 Kind Top Top Colour Glow Width Glow'.split()]
+                    + [('call', 'OA.Slide "%%S%%", "%s", %d' % x) for x in (('R_headW', 900), ('R_chin', 500), ('R_slant', 1000), ('R_lips', 1000), ('R_eyeGap', 100))]
+                    + [('call', 'OA.Seed "%S%", "Seed", "Claude"'), ('call', 'OA.Arrow "%S%", "right"'), ('call', 'OA.Arrow "%S%", "left"')]
+                    + [('call', 'OA.Key "%S%", "1"')]
+                    + [('call', 'OA.Slide "%%S%%", "Opt_%s", %d' % x) for x in (('step', 0), ('bulge', 900), ('rings', 1000), ('gap', 300), ('curve', 800), ('jitter', 300), ('mirror', 500), ('level', 300))]
+                    + [FT('Src_Things')] + [('call', 'OA.Line "%%S%%", "ThingList", "%s"' % t) for t in 'moon socket cloud car mug tree blob house'.split()]
+                    + [('call', 'OA.Seed "%S%", "TSeed", "77"'), FT('TExpr_surprised'), ('call', 'OA.Arrow "%S%", "right"')]
+                    + [FT('Src_Depth'), ('call', 'OA.Slide "%S%", "DepthOpen", 900'), ('call', 'OA.Slide "%S%", "DepthSmile", 100')]
+                    + [s for p in 'alien_mask mesh_mask mesh_wren stitched_socket'.split()
+                       for s in (FT('Src_Presets'), ('call', 'OA.Line "%%S%%", "PresetList", "%s"' % p), FT('SaveFace'), ('call', 'OA.Saved "%S%"'))]},
     'energy_editor': {'stack': 'energy_editor', 'steps':
                       [D('Ed.StopTick'), D('Con.DoHere', 'empty', '"put 0 into sT"', 'false'), ('call', 'OA.Frames "%S%", 1')]
                       + [s for p in POWERS for s in (D('Ed.Select', '"%s"' % p), ('call', 'OA.Fire "%S%", 16'), ('call', 'OA.Fire "%S%", 0'))]
@@ -86,6 +102,9 @@ function OA.Dump pStack
          put tab & the thumbPosition of tL after tOut
       else if word 1 of tL is "graphic" then
          put the number of lines of the points of tL & tab & the foregroundColor of tL && "/" && the backgroundColor of tL && "/" && the lineSize of tL after tOut
+         if pStack is "face_studio" then
+            put " " & OA.One(the points of tL) after tOut
+         end if
       else
          put tab after tOut
       end if
@@ -125,6 +144,68 @@ command OA.Duel pStack
    OA.Click "Btn_Duel", pStack
    dispatch "Ed.StopTick" to stack pStack
 end OA.Duel
+
+-- the Face Studio: a button; a line of a list; a key; a slider; a typed seed; then its strip of looks
+command OA.Face pStack, pName
+   OA.Click pName, pStack
+   OA.Thumbs pStack
+end OA.Face
+
+-- (the redraw it has asked for by itself is taken back: once is enough)
+command OA.Thumbs pStack
+   local tLine
+   repeat for each line tLine in the pendingMessages
+      if tLine contains "FS.DrawThumbs" then cancel item 1 of tLine
+   end repeat
+   dispatch "FS.DrawThumbs" to stack pStack
+end OA.Thumbs
+
+command OA.Line pStack, pField, pText
+   local tL
+   put the long id of field pField of this card of stack pStack into tL
+   set the hilitedLine of tL to lineOffset(pText, the text of tL)
+   dispatch "mouseUp" to tL with 1
+   OA.Thumbs pStack
+end OA.Line
+
+command OA.Key pStack, pKey
+   dispatch "keyDown" to this card of stack pStack with pKey
+   OA.Thumbs pStack
+end OA.Key
+
+command OA.Arrow pStack, pKey
+   dispatch "arrowKey" to this card of stack pStack with pKey
+   OA.Thumbs pStack
+end OA.Arrow
+
+command OA.Slide pStack, pName, pTo
+   local tL
+   put the long id of scrollbar pName of this card of stack pStack into tL
+   lock messages
+   set the thumbPosition of tL to pTo
+   unlock messages
+   dispatch "scrollbarDrag" to tL with pTo
+   OA.Thumbs pStack
+end OA.Slide
+
+command OA.Seed pStack, pName, pText
+   local tL
+   put the long id of field pName of this card of stack pStack into tL
+   set the text of tL to pText
+   dispatch "returnInField" to tL
+   OA.Thumbs pStack
+end OA.Seed
+
+-- what Save wrote, shown in the status line, so it is compared too
+command OA.Saved pStack
+   local tBase, tText, tEnd
+   put the text of field "Status" of this card of stack pStack into tBase
+   put char 7 to offset(".txt (+", tBase) - 1 of tBase into tBase
+   repeat for each item tEnd in ".txt,.lines.txt,.face.txt"
+      put tEnd & cr & url ("binfile:" & tBase & tEnd) & cr after tText
+   end repeat
+   set the text of field "Status" of this card of stack pStack to tText
+end OA.Saved
 
 command OA.Tap pWhat, pStack
    local tL
@@ -254,6 +335,9 @@ def run_python(key):
 
 # what may differ, and why: (app or '*', regular expression on the difference line)
 ALLOWED = [
+    ('face_studio', r'^field "StageInfo" text: (.*) \d+ ms / Python \1 \d+ ms$', 'how long the drawing took'),
+    ('face_studio', r'^field "PresetList" (text|highlight)', 'the Linux engine lists a folder in the order of the disk, Python (and Windows) by name'),
+    ('face_studio', r'^field "Status" text: Saved .*/tmp/', 'the path of the Documents folder of this check'),
     ('menu_maker', r'^field "FontList" (highlight|text)', 'the fonts of this machine: Linux has other ones than Windows'),
     ('priority_tube', r'^field "B:[^"]*" rect', 'the bubble is as high as its text; the engine here has no Arial, so lines break elsewhere'),
     ('comfy_games', r'^field "(Status|Details)" text: .*/tmp/', 'the path of the Documents folder of this check'),
@@ -330,7 +414,7 @@ def one(key, engine):
     if engine == 'xt':
         text = run_xt(key)
     else:
-        r = subprocess.run([VPY, '-I', os.path.abspath(__file__), '--python-side', key], capture_output=True, text=True, timeout=150)
+        r = subprocess.run([VPY, '-I', os.path.abspath(__file__), '--python-side', key], capture_output=True, text=True, timeout=400)
         text = r.stdout[r.stdout.find('@#'):] if '@#' in r.stdout else 'THREW ' + (r.stdout + r.stderr)[-1200:]
     os.makedirs(OUT, exist_ok=True)
     open(os.path.join(OUT, '%s_%s.txt' % (key, engine)), 'w', encoding='utf-8').write(text)

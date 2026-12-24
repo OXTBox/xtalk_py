@@ -1,0 +1,184 @@
+-- arrays handed to handlers that only read them (xtalk/borrow.py): who changes what, and who sees it
+local tA, tB, i
+put 1 into tA["x"]
+put 2 into tA["in"]["y"]
+put ck("read", BR.Read(tA), 1) & cr after tLog
+put ck("read deep", BR.Deep(tA, "in", "y"), 2) & cr after tLog
+put ck("the handler writes into its own", BR.Write(tA) & "/" & tA["x"], "9/1") & cr after tLog
+put ck("it writes deep into its own", BR.WriteDeep(tA) & "/" & tA["in"]["y"], "9/2") & cr after tLog
+put BR.Same(tA) into tB
+put 5 into tB["x"]
+put ck("returned whole: another array", tA["x"], 1) & cr after tLog
+put BR.Part(tA, "in") into tB
+put 5 into tB["y"]
+put ck("an element returned: another array", tA["in"]["y"], 2) & cr after tLog
+put BR.Part(tA, "in") into tB["z"]
+put 6 into tB["z"]["y"]
+put ck("and inside another", tA["in"]["y"], 2) & cr after tLog
+put ck("it returns an element, its caller writes there", BR.PartThenWrite(tA) & "/" & tA["in"]["y"], "8/2") & cr after tLog
+put ck("a copy inside is its own", BR.Copy(tA) & "/" & tA["x"], "7/1") & cr after tLog
+put ck("read, then a reader that writes", BR.Chain(tA) & "/" & tA["x"], "1 9 1/1") & cr after tLog
+BR.Set 3
+put ck("the script's own array changed while read", BR.OwnWhile(), "3 4") & cr after tLog
+put ck("changed by a handler called while read", BR.OwnCalled(), "3 4") & cr after tLog
+put ck("changed by a handler two calls down", BR.OwnFar(), "3 4") & cr after tLog
+put ck("a global changed while read", BR.GlobalWhile(), "3 4") & cr after tLog
+put ck("emptied while read", BR.OwnEmptied(), "3 0") & cr after tLog
+put ck("both: read and @ parameter", BR.Both(tA, tA) & "/" & tA["x"], "1/11") & cr after tLog
+put 1 into tA["x"]
+put ck("the command form", BR.Cmd(tA) & "/" & tA["x"], "1/1") & cr after tLog
+put ck("the variable itself replaced", BR.Replace(tA) & "/" & tA["x"], "gone/1") & cr after tLog
+put ck("add to an element", BR.Add(tA) & "/" & tA["x"], "2/1") & cr after tLog
+put ck("delete an element", BR.Del(tA) & "/" & tA["x"], "/1") & cr after tLog
+put ck("a try around it", BR.Try(tA) & "/" & tA["x"], "caught/1") & cr after tLog
+put ck("do changes it", BR.Do(tA) & "/" & tA["x"], "6/1") & cr after tLog
+put ck("an element walked", BR.Walk(tA) & "/" & tA["in"]["y"], "5/2") & cr after tLog
+put ck("itself, deeper", BR.Down(tA, 3) & "/" & tA["x"], "1/1") & cr after tLog
+put ck("whole number keys, computed", BR.Keys(), "a,b,c,d") & cr after tLog
+return tLog
+--HANDLERS--
+local sArr
+global gArr
+
+function BR.Read pA
+   return pA["x"]
+end BR.Read
+function BR.Deep pA, pK, pL
+   return pA[pK][pL]
+end BR.Deep
+function BR.Write pA
+   put 9 into pA["x"]
+   return pA["x"]
+end BR.Write
+function BR.WriteDeep pA
+   put 9 into pA["in"]["y"]
+   return pA["in"]["y"]
+end BR.WriteDeep
+function BR.Same pA
+   return pA
+end BR.Same
+function BR.Part pA, pK
+   return pA[pK]
+end BR.Part
+function BR.PartThenWrite pA
+   local tP
+   put BR.Part(pA, "in") into tP
+   put 8 into tP["y"]
+   return tP["y"]
+end BR.PartThenWrite
+function BR.Copy pA
+   local tP
+   put pA into tP
+   put 7 into tP["x"]
+   return tP["x"]
+end BR.Copy
+function BR.Chain pA
+   return BR.Read(pA) && BR.Write(pA) && BR.Read(pA)
+end BR.Chain
+command BR.Set pV
+   put pV into sArr["x"]
+   put pV into gArr["x"]
+end BR.Set
+function BR.OwnWhile
+   put 3 into sArr["x"]
+   return BR.OwnWhile2(sArr)
+end BR.OwnWhile
+function BR.OwnWhile2 pA
+   put 4 into sArr["x"]
+   return pA["x"] && sArr["x"]
+end BR.OwnWhile2
+function BR.OwnCalled
+   put 3 into sArr["x"]
+   return BR.OwnCalled2(sArr)
+end BR.OwnCalled
+function BR.OwnCalled2 pA
+   BR.Set 4
+   return pA["x"] && sArr["x"]
+end BR.OwnCalled2
+function BR.OwnFar
+   put 3 into sArr["x"]
+   return BR.OwnFar2(sArr)
+end BR.OwnFar
+function BR.OwnFar2 pA
+   get BR.OwnFar3()
+   return pA["x"] && sArr["x"]
+end BR.OwnFar2
+function BR.OwnFar3
+   BR.Set 4
+   return 1
+end BR.OwnFar3
+function BR.GlobalWhile
+   put 3 into gArr["x"]
+   return BR.GlobalWhile2(gArr)
+end BR.GlobalWhile
+function BR.GlobalWhile2 pA
+   put 4 into gArr["x"]
+   return pA["x"] && gArr["x"]
+end BR.GlobalWhile2
+function BR.OwnEmptied
+   put 3 into sArr["x"]
+   return BR.OwnEmptied2(sArr)
+end BR.OwnEmptied
+function BR.OwnEmptied2 pA
+   put empty into sArr
+   return pA["x"] && the number of lines of the keys of sArr
+end BR.OwnEmptied2
+function BR.Both pA, @xB
+   put 11 into xB["x"]
+   return pA["x"]
+end BR.Both
+function BR.Cmd pA
+   BR.CmdRead pA
+   return the result
+end BR.Cmd
+command BR.CmdRead pA
+   return pA["x"]
+end BR.CmdRead
+function BR.Replace pA
+   put "gone" into pA
+   return pA
+end BR.Replace
+function BR.Add pA
+   add 1 to pA["x"]
+   return pA["x"]
+end BR.Add
+function BR.Del pA
+   delete variable pA["x"]
+   return pA["x"]
+end BR.Del
+function BR.Try pA
+   try
+      throw "caught"
+   catch tErr
+      return tErr
+   end try
+end BR.Try
+function BR.Do pA
+   do "put 6 into pA[" & quote & "x" & quote & "]"
+   return pA["x"]
+end BR.Do
+function BR.Walk pA
+   local tE, tN
+   repeat for each element tE in pA
+      if tE is an array then
+         put 5 into tE["y"]
+         put tE["y"] into tN
+      end if
+   end repeat
+   return tN
+end BR.Walk
+function BR.Down pA, pN
+   if pN = 0 then return pA["x"]
+   return BR.Down(pA, pN - 1)
+end BR.Down
+function BR.Keys
+   local tA, i, tOut
+   put "a" into tA[1][2]
+   put "b" into tA["3,4"]
+   put "c" into tA[0][1]
+   put "d" into tA[1.5][2]
+   repeat with i = 1 to 1
+      put tA[i][i + 1] & comma & tA[i + 2, i + 3] & comma & tA[i - 1][i] & comma & tA[i * 1.5][i * 2] after tOut
+   end repeat
+   return tOut
+end BR.Keys

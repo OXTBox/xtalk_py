@@ -5,3 +5,4 @@ Vibecode3D_Launcher
 ComfyGames
 BitEditor
 energy_editor
+face_studio

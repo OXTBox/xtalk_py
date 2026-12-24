@@ -290,6 +290,12 @@ def KY(v):
     return to_text(v)
 
 
+def KYS(vals):
+    """several array keys, a[x][y] or a[x,y] (as Interp.key_vals): a whole number becomes its key with no NumStr on the way"""
+    cur = [str(int(v)) if type(v) is float and v.is_integer() and abs(v) < 1e15 else v if type(v) is str else to_text(O(v)) for v in vals]
+    return [''.join(cur)] if ',' in cur else cur
+
+
 def fdiv(a, b):
     if b == 0:
         raise XtError('expression: divide by zero')

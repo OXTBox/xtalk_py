@@ -30,6 +30,7 @@ APPS = {
 # KEY: a script-only stack; its first line, script "Name", is the stack's name
 SCRIPTS = {
     'energy_editor': 'LIB_EMITTERS/energy_editor.livecodescript',
+    'face_studio': 'LIB_FACE/face_studio.livecodescript',
 }
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Our own seven apps in the Python window (tg-09), hidden.
+"""Our own eight apps in the Python window (tg-09), hidden.
 
     .venv/bin/python -I tests/test_own_apps.py
 
@@ -299,6 +299,96 @@ def energy():
     clean(s, 'Energy')
 
 
+def face():
+    """the Face Studio as a person uses it: the mouse and the keys through the window (fa-01, 24 Dec)"""
+    s = O.open_python('face_studio')
+    rt = s.rt
+    S = ' of stack "face_studio"'
+    s.step('frames 20')
+    V = lambda e: ev(s, 'value("%s", stack "face_studio")' % e)
+    text = lambda n: ev(s, 'the text of field "%s"%s' % (n, S))
+    pts = lambda n='FaceLines': ev(s, 'the points of graphic "%s"%s' % (n, S))
+    rect = lambda d: rt.host.resolve(d + S).rect
+    mid = lambda r: ((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
+    click = lambda d: (s.step('click ' + d + S), s.step('frames 12'))
+
+    def list_line(name, n):
+        r = rect('field "%s"' % name)
+        h = (float(ev(s, 'the formattedHeight of field "%s"%s' % (name, S))) - 6) / len(text(name).split('\n'))
+        s.step('click %d,%d' % (r[0] + 30, r[1] + 3 + h * n - h / 2))
+        s.step('frames 12')
+
+    ck('Face: it opens with a face and every look drawn', (pts().count('\n') > 100, pts('Thumb_joins').count('\n') > 20), (True, True))
+    list_line('LibList', 7)
+    ck('Face: a click in the library shows that face', V('sName'), 'faces/ttrpg_wren.txt')
+    list_line('LookList', 3)
+    ck('Face: a click in the list of looks', (V('sLook'), text('StageInfo').split()[1]), ('lean', 'lean'))
+    ck('Face: only its own settings show', (ev(s, 'the visible of scrollbar "Opt_level"' + S), ev(s, 'the visible of scrollbar "Opt_rings"' + S)), ('true', 'false'))
+    s.step('click %d,%d' % mid(rect('graphic "ThumbBg_ridges"')))
+    ck('Face: a click in the strip takes that look', V('sLook'), 'ridges')
+    s.step('key 1')
+    ck('Face: key 1', V('sLook'), 'mesh')
+    s.step('key 0')
+    ck('Face: key 0', V('sLook'), V('item 10 of FaceKit.Looks()'))
+    s.step('key 1')
+    # the maker
+    click('button "Src_Maker"')
+    ck('Face: the maker shows, the library goes', (ev(s, 'the visible of group "P_Maker"' + S), ev(s, 'the visible of group "P_Library"' + S)), ('true', 'false'))
+    was = V('sExpr')
+    s.step('key right')
+    s.step('frames 4')
+    ck('Face: the arrow right, another expression', V('sExpr') != was)
+    s.step('key left')
+    s.step('frames 4')
+    ck('Face: and back', V('sExpr'), was)
+    seed = V('sSeed')
+    s.step('key r')
+    ck('Face: R, a new face', V('sSeed') != seed and text('Seed') == V('sSeed'))
+    s.step('click field "Seed"' + S)
+    rt.sel = (0, len(rt.focused.text))
+    s.step('type 12r3\\n')
+    s.step('frames 4')
+    ck('Face: a typed seed counts at Return, its letters are no keys', (V('sSeed'), V('sLook')), ('12r3', 'mesh'))
+    rt.set_focus(None)
+    before = pts()
+    r = rect('scrollbar "R_slant"')
+    rt.drag(mid(r), (r[2] - 1, mid(r)[1]))
+    s.step('frames 12')
+    ck('Face: a face slider dragged to its end', (text('RL_slant'), pts() != before), ('slant 2', True))
+    r = rect('scrollbar "Opt_bulge"')
+    rt.drag(mid(r), (r[0] + 1, mid(r)[1]))
+    s.step('frames 12')
+    ck('Face: a setting of the look dragged to its start', text('OptL_bulge'), 'bulge 0.00')
+    click('button "Glow"')
+    ck('Face: Glow off', ev(s, 'the visible of graphic "FaceGlow"' + S), 'false')
+    click('button "Glow"')
+    click('button "Colour"')
+    ck('Face: Colour', ev(s, 'the foregroundColor of graphic "FaceLines"' + S), '64,224,255')
+    # copy, save, a preset of one's own and back to it
+    click('button "CopyLines"')
+    ck('Face: Copy lines, the clipboard holds them', ev(s, 'the number of items of line 1 of the clipboardData["text"]'), '4')
+    click('button "SaveFace"')
+    ck('Face: Save says where', text('Status').startswith('Saved ') and 'maker_12r3' in text('Status'))
+    rt.dialog_answers = ['my test face']
+    click('button "SavePreset"')
+    ck('Face: Preset + says so', text('Status'), 'Preset saved: mine/my_test_face')
+    files = sorted(x for d in os.walk(os.path.join(s.folder, 'files')) for x in d[2] if 'maker_12r3' in x or 'preset' in x)
+    ck('Face: four files are there', len(files), 4)
+    mine, info = pts(), text('StageInfo').split()[:2]
+    click('button "Src_Things"')
+    list_line('ThingList', 2)
+    ck('Face: a moon', V('sThing'), 'moon')
+    s.step('key r')
+    ck('Face: R in the things', V('sThingSeed') != '1')
+    s.step('key 4')
+    click('button "Src_Presets"')
+    list_line('PresetList', len(text('PresetList').split('\n')))
+    ck('Face: my own preset brings the very same face back', (text('StageInfo').split()[:2], pts() == mine), (info, True))
+    click('button "Src_Depth"')
+    ck('Face: the depth face', (V('sHasDepth'), pts().count('\n') > 100), ('true', True))
+    clean(s, 'Face')
+
+
 def boards():
     s = O.open_python('priority_tube')
     s.step('frames 20')
@@ -332,7 +422,7 @@ def library():
 
 
 if __name__ == '__main__':
-    PARTS = {'maker': maker, 'comfy': comfy, 'bit': bit, 'boards': boards, 'energy': energy, 'library': library}
+    PARTS = {'maker': maker, 'comfy': comfy, 'bit': bit, 'boards': boards, 'energy': energy, 'face': face, 'library': library}
     if sys.argv[1:2] and sys.argv[1] in PARTS:
         PARTS[sys.argv[1]]()
         print('%d of %d' % (n - len(bad), n))

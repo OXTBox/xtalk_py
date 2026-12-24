@@ -1508,6 +1508,8 @@ class StackHost(Host):
                 pts.append(None)
         while pts and pts[-1] is None:
             pts.pop()
+        if pts and re.search(r'\n[ \t]*\n[ \t]*$', str(value)):      # an empty line at the end stays, once: the points
+            pts.append(None)                                     # end with a return (measured 24 Dec, both engines)
         o.points = pts
         self.fit_points(o)
 

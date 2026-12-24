@@ -290,7 +290,7 @@ class FastGen(Gen):
     def keys(self, ks):
         if len(ks) == 1:
             return '[KY(%s)]' % self.val(ks[0])
-        return 'rt.key_vals([%s])' % ', '.join(self.ex(x) for x in ks)
+        return 'KYS((%s))' % ', '.join(self.val(x) for x in ks)
 
     def val(self, e):
         """code for a value; a float is allowed (for a handler variable)"""
