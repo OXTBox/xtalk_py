@@ -9,6 +9,7 @@ harvest's assets. Styled text (htmlText runs: face, size, bold/italic, underline
 NOT drawn yet: players, widgets, gradients, ink effects, rotated images.
 """
 import json, math, os, platform, struct, time
+from array import array
 import pyray as rl
 from imgui_bundle import imgui
 from .host import canon
@@ -303,6 +304,7 @@ class View:
             pass
         self.fonts = {}
         self.errors_saved = 0          # save_errors()
+        self.line_strips = {}          # id(graphic) -> (its points, thickness, corners): draw_lines()
         self.marker_runs = {}          # markerPoints text -> its lines: draw_markers()
         self.symbol_fonts = {}         # letter height -> (font, the signs in it): symbols()
         self.boxes = {}                # texture id -> font_box, the fonts other than Segoe UI
@@ -996,6 +998,33 @@ class View:
                     i = (i + 1) % len(dashes)
                     left, on = dashes[i], not on
 
+    def draw_lines(self, o, pts, lw, col):
+        """many lines of one graphic in a single call (ISSUES 0104: the Face Studio's 3,500 small lines, one call each,
+        took 16 ms of every frame). The corners are the ones DrawLineEx makes; they are kept until the graphic gets
+        other points (always a new list, never changed in place) or another thickness"""
+        c = self.line_strips.get(id(o))
+        if c is None or c[0] is not pts or c[1] != lw:
+            f = array('f')
+            for a, b in zip(pts, pts[1:]):
+                if a is None or b is None:
+                    continue
+                x0, y0, x1, y1 = a[0], a[1], b[0], b[1]
+                dx, dy = x1 - x0, y1 - y0
+                n = math.sqrt(dx * dx + dy * dy)
+                if n <= 0:
+                    continue
+                k = lw / (2 * n)
+                rx, ry = -k * dy, k * dx
+                q = (x0 - rx, y0 - ry, x0 + rx, y0 + ry, x1 - rx, y1 - ry, x1 + rx, y1 + ry)
+                if f:
+                    f.extend(q[:2])                # its first and the last one's last corner twice: nothing is drawn
+                f.extend(q + q[6:])                # between two lines, and every line starts at an even corner (its front)
+            if len(self.line_strips) > 2000:       # graphics come and go in a game
+                self.line_strips.clear()
+            c = self.line_strips[id(o)] = (pts, lw, len(f) // 2, rl.ffi.cast('Vector2 *', rl.ffi.from_buffer(f)) if f else None, f)
+        if c[2]:
+            rl.draw_triangle_strip(c[3], c[2], col)
+
     def draw_markers(self, o, pts):
         """markerDrawn: the shape in markerPoints (offsets; an empty line lifts the pen) at every point of the graphic, its lines
         in the borderColor, markerLineSize thick, filled with the hiliteColor when markerFilled (LIB_SCREENS' snow, 23 Dec)"""
@@ -1082,7 +1111,10 @@ class View:
                 self.fill_polygon([p for p in pts if p is not None], fill)
             run = []
             dashes = self.dash_pattern(o)
-            for p in pts + [None]:
+            whole = not dashes and len(pts) > 8
+            if whole:
+                self.draw_lines(o, pts, lw, line)
+            for p in () if whole else pts + [None]:
                 if p is None:
                     if dashes:
                         self.draw_dashed(run, dashes, lw, line)
